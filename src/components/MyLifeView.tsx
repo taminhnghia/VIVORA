@@ -2,7 +2,8 @@ import { Archive, Check, Copy, Download, Shield, UserPlus } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext.tsx';
 import { formatDate, formatNumber, formatVnd } from '../i18n/index.ts';
-import { ROLES_36 } from '../shared/masterData.ts';
+import { ALL_ROLES_REGISTRY } from '../shared/masterData.ts';
+import { SkillPassportPanel } from './SkillPassportPanel.tsx';
 import type {
   CareDimension,
   CareRoutine,
@@ -32,7 +33,7 @@ export const MyLifeView: React.FC = () => {
     dataRevision,
   } = useApp();
 
-  const [tab, setTab] = useState<'routines' | 'family' | 'rewards' | 'privacy' | 'profile'>('routines');
+  const [tab, setTab] = useState<'routines' | 'family' | 'rewards' | 'passport' | 'privacy' | 'profile'>('routines');
   const [data, setData] = useState<MyLifePayload | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -185,17 +186,17 @@ export const MyLifeView: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-1 p-1 bg-[#EFEBE1] dark:bg-[#18201E] rounded-lg overflow-x-auto">
-          {(['routines', 'family', 'rewards', 'privacy', 'profile'] as const).map((k) => (
+          {(['routines', 'family', 'rewards', 'passport', 'privacy', 'profile'] as const).map((k) => (
             <button
               key={k}
               onClick={() => setTab(k)}
-              className={`px-3.5 py-2 text-xs font-medium rounded-md whitespace-nowrap cursor-pointer ${
+              className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap cursor-pointer ${
                 tab === k
                   ? 'bg-[#FFFFFF] dark:bg-[#202A27] text-[#164B43] dark:text-[#EDEAE2]'
                   : 'text-[#53615D] dark:text-[#B5C1BC]'
               }`}
             >
-              {t.myLife.tabs[k]}
+              {k === 'passport' ? t.academy.passportTitle : t.myLife.tabs[k]}
             </button>
           ))}
         </div>
@@ -499,7 +500,7 @@ export const MyLifeView: React.FC = () => {
                 <div className="text-xs text-[#6F7D79]">Assigned role profiles</div>
                 <div className="space-y-1">
                   {roles.map((rid) => {
-                    const def = ROLES_36.find((r) => r.id === rid);
+                    const def = ALL_ROLES_REGISTRY.find((r) => r.id === rid);
                     return (
                       <div key={rid} className="text-sm text-[#222D2A] dark:text-[#EDEAE2]">
                         {rid} · {def?.name[locale] ?? rid}
@@ -524,6 +525,8 @@ export const MyLifeView: React.FC = () => {
               </div>
             </div>
           )}
+
+          {tab === 'passport' && <SkillPassportPanel />}
         </>
       )}
     </div>

@@ -41,8 +41,10 @@
   --status-success: #1D634E;
   --status-warning: #9B6418;
   --status-danger: #9B3030;
-  --radius-card: 12px;
-  --radius-control: 8px;
+  --radius-card: 10px;
+  --radius-control: 6px;
+  --header-height: 48px;
+  --sidebar-width: 204px;
 }
 
 .dark {

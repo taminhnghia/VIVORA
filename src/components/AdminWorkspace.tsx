@@ -12,6 +12,7 @@ import { useApp } from '../context/AppContext.tsx';
 import { formatDate } from '../i18n/index.ts';
 import {
   ECOSYSTEM_ADAPTERS_11,
+  EDUCATION_ROLES_16,
   MASTER_DATA_DOMAINS_30,
   ROLES_36,
 } from '../shared/masterData.ts';
@@ -192,6 +193,17 @@ export const AdminWorkspace: React.FC = () => {
                       <div key={r.id} className="py-2 border-b border-[#222D2A]/8 dark:border-[#EDEAE2]/8 flex justify-between">
                         <span>{r.id} · {r.name[locale]}</span>
                         <span className="text-[#6F7D79]">{r.group}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <h2 className="font-display text-2xl font-semibold mb-4">Education Roles (E01–E16)</h2>
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2 text-xs">
+                    {EDUCATION_ROLES_16.map((r) => (
+                      <div key={r.id} className="py-2 border-b border-[#222D2A]/8 dark:border-[#EDEAE2]/8 flex justify-between">
+                        <span>{r.id} · {r.name[locale]}</span>
+                        <span className="text-[#6F7D79]">{r.requiresVerification ? t.common.verified : 'open'}</span>
                       </div>
                     ))}
                   </div>

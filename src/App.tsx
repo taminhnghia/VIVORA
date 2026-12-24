@@ -14,7 +14,10 @@ import { DemoCenter } from './components/DemoCenter.tsx';
 import { ExploreView, MembershipView, ShopView } from './components/ExploreShopViews.tsx';
 import { Footer } from './components/Footer.tsx';
 import { Header, MobileBottomNav } from './components/Header.tsx';
+import { AcademyView } from './components/AcademyView.tsx';
+import { CareersView } from './components/CareersView.tsx';
 import { MyLifeView } from './components/MyLifeView.tsx';
+import { TrainingOsWorkspace } from './components/TrainingOsWorkspace.tsx';
 import { AppProvider, useApp } from './context/AppContext.tsx';
 
 const ToastRack: React.FC = () => {
@@ -57,6 +60,8 @@ const AppShell: React.FC = () => {
     content = <DemoCenter />;
   } else if (activeWorkspace === 'business') {
     content = <BusinessWorkspace />;
+  } else if (activeWorkspace === 'training') {
+    content = <TrainingOsWorkspace />;
   } else if (activeWorkspace === 'admin') {
     content = <AdminWorkspace />;
   } else {
@@ -66,6 +71,12 @@ const AppShell: React.FC = () => {
         break;
       case 'shop':
         content = <ShopView />;
+        break;
+      case 'academy':
+        content = <AcademyView />;
+        break;
+      case 'careers':
+        content = <CareersView />;
         break;
       case 'myLife':
       case 'account':

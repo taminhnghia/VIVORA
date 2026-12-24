@@ -13,8 +13,8 @@
 ## Setup Steps
 
 1. Create two independent Supabase projects: `vivora-demo` and `vivora-official`.
-2. Run `supabase/migrations/001_initial_schema.sql` against both databases.
-3. Configure `.env` variables in Vercel (`develop` branch → `vivora-demo`, `main` branch → `vivora`).
-4. Set `GEMINI_API_KEY` server-side in Secrets / Vercel Environment Variables (never expose via `VITE_` or `NEXT_PUBLIC_`).
+2. Run `supabase/migrations/001_initial_schema.sql` followed by `supabase/migrations/002_education_ecosystem.sql` against both databases.
+3. Configure `.env` variables in hosting (`develop` branch → `vivora-demo`, `main` branch → `vivora`). Note: because the app runs an Express server (`tsx server.ts`) with Vite middleware in dev and static `dist/` in prod, host on Node/Cloud Run/Container platforms or wrap Express routes as serverless handlers for Vercel.
+4. Set `GEMINI_API_KEY` server-side in Secrets / Environment Variables (never expose via `VITE_` or `NEXT_PUBLIC_`).
 5. Verify `/api/health` confirms expected `appMode`, `demoLoginEnabled`, and `paymentMode`.
-6. Complete legal/clinical review before unlocking regulated industries or paid subscription Passes.
+6. Complete legal/clinical review before unlocking regulated industries, regulated professional credentials, or paid subscription Passes.

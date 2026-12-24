@@ -2,9 +2,9 @@ export type Locale = 'vi-VN' | 'en' | 'zh-CN' | 'ja-JP' | 'ko-KR';
 
 export type AppMode = 'demo' | 'official';
 
-export type WorkspaceType = 'consumer' | 'business' | 'admin' | 'demo';
+export type WorkspaceType = 'consumer' | 'business' | 'training' | 'admin' | 'demo';
 
-export type RoleGroup = 'consumer' | 'professional' | 'business' | 'partner' | 'platform';
+export type RoleGroup = 'consumer' | 'professional' | 'business' | 'partner' | 'platform' | 'education';
 
 export interface RoleDefinition {
   id: string; // R01..R36
@@ -396,3 +396,243 @@ export interface ReferralRecord {
   rewardPoints: number;
   createdAt: string;
 }
+
+// =========================================================================
+// EXTENSION 37 — UNIFIED EDUCATION, CERTIFICATION & CAREER TYPES
+// =========================================================================
+
+export type EducationModel = 'vivora_operated' | 'partner_academy' | 'corporate_internal';
+
+export type AcademyKey =
+  | 'beauty'
+  | 'wellness'
+  | 'fitness'
+  | 'nutrition'
+  | 'business'
+  | 'digital'
+  | 'leadership'
+  | 'professional';
+
+export type CredentialTypeId =
+  | 'course_completion'
+  | 'internal_competency'
+  | 'corporate_training'
+  | 'authorized_vocational'
+  | 'regulated_professional';
+
+export type DeliveryMode = 'online' | 'offline' | 'hybrid';
+
+export type CredentialStatus = 'active' | 'expired' | 'revoked';
+
+export interface EducationOrganization {
+  id: string;
+  name: string;
+  model: EducationModel;
+  organizationId: string; // Link to parent org
+  city: string;
+  branchesCount: number;
+  description: Record<Locale, string>;
+  verificationStatus: VerificationStatus;
+  authorizedCredentialTypes: CredentialTypeId[];
+  isDemoSynthetic: boolean;
+}
+
+export interface EducationBranch {
+  id: string;
+  academyId: string;
+  name: string;
+  city: string;
+  address: string;
+  classroomCount: number;
+}
+
+export interface InstructorProfile {
+  id: string;
+  academyId: string;
+  fullName: string;
+  initials: string;
+  specialty: Record<Locale, string>;
+  yearsExperience: number;
+  credentialSummary: Record<Locale, string>;
+  verificationStatus: VerificationStatus;
+  isDemoSynthetic: boolean;
+}
+
+export interface QuizQuestion {
+  id: string;
+  prompt: Record<Locale, string>;
+  options: Record<Locale, string[]>;
+  correctIndex: number;
+}
+
+export interface CourseLesson {
+  id: string;
+  title: Record<Locale, string>;
+  type: 'video' | 'document' | 'practical' | 'quiz';
+  durationMinutes: number;
+  summary: Record<Locale, string>;
+  quizQuestions?: QuizQuestion[];
+}
+
+export interface CourseModule {
+  id: string;
+  title: Record<Locale, string>;
+  lessons: CourseLesson[];
+}
+
+export interface Course {
+  id: string;
+  academyId: string;
+  academyKey: AcademyKey;
+  model: EducationModel;
+  code: string;
+  title: Record<Locale, string>;
+  summary: Record<Locale, string>;
+  deliveryMode: DeliveryMode;
+  level: string;
+  durationHours: number;
+  practicalHoursRequired: number;
+  tuitionVnd: number; // integer VND
+  earlyBirdDiscountPct: number;
+  scholarshipAvailable: boolean;
+  hasTrialClass: boolean;
+  credentialType: CredentialTypeId;
+  regulated: boolean;
+  instructorId: string;
+  nextCohortDate: string;
+  scheduleLabel: string;
+  imageUrl?: string;
+  modules: CourseModule[];
+  tags: string[];
+  isDemoSynthetic: boolean;
+}
+
+export interface ScholarshipProgram {
+  id: string;
+  academyId: string;
+  name: Record<Locale, string>;
+  discountPercent: number;
+  maxAmountVnd: number;
+  eligibilityNote: Record<Locale, string>;
+  active: boolean;
+}
+
+export interface CourseEnrollment {
+  id: string;
+  courseId: string;
+  userId: string;
+  studentName: string;
+  organizationId: string;
+  status: 'enrolled' | 'in_progress' | 'completed' | 'withdrawn';
+  tuitionBaseVnd: number;
+  discountVnd: number;
+  tuitionFinalVnd: number;
+  promotionCode?: string;
+  paymentStatus: 'sandbox_paid' | 'installment_pending' | 'scholarship_covered' | 'pending_provider';
+  completedLessonIds: string[];
+  practicalHoursLogged: number;
+  attendanceCount: number;
+  attendanceTotal: number;
+  quizScorePct: number | null;
+  practicalPassed: boolean;
+  enrolledAt: string;
+}
+
+export interface AttendanceRecord {
+  id: string;
+  enrollmentId: string;
+  courseId: string;
+  studentName: string;
+  sessionDate: string;
+  status: 'present' | 'late' | 'absent';
+  markedBy: string;
+}
+
+export interface PracticalAssessment {
+  id: string;
+  enrollmentId: string;
+  courseId: string;
+  studentName: string;
+  assessorName: string;
+  rubricScore: number; // 0..100
+  passed: boolean;
+  feedback: string;
+  assessedAt: string;
+}
+
+export interface CredentialAuditEntry {
+  action: 'issued' | 'verified' | 'revoked';
+  actorName: string;
+  note: string;
+  timestamp: string;
+}
+
+export interface CredentialRecord {
+  id: string;
+  credentialCode: string; // e.g. VIV-CRED-2026-0001
+  qrToken: string;
+  courseId: string;
+  courseTitle: Record<Locale, string>;
+  holderUserId: string;
+  holderName: string; // Redacted in public view if user disables public name
+  academyId: string;
+  issuerName: string;
+  issuerAuthorizationRef: string;
+  credentialType: CredentialTypeId;
+  issueDate: string;
+  expiryDate?: string;
+  status: CredentialStatus;
+  revokedReason?: string;
+  revokedAt?: string;
+  isDemoSynthetic: boolean;
+  auditHistory: CredentialAuditEntry[];
+}
+
+export interface SkillPassport {
+  userId: string;
+  headline: Record<Locale, string>;
+  employerAccessEnabled: boolean;
+  showContactToEmployers: boolean;
+  showPracticalHours: boolean;
+  showPublicHolderName: boolean;
+  workExperience: { role: string; org: string; period: string }[];
+  internships: { title: string; org: string; period: string; status: 'completed' | 'active' }[];
+  portfolioItems: { title: string; category: string }[];
+  updatedAt: string;
+}
+
+export interface CareerListing {
+  id: string;
+  organizationId: string;
+  companyName: string;
+  title: Record<Locale, string>;
+  type: 'internship' | 'full_time' | 'part_time' | 'apprenticeship';
+  city: string;
+  compensationLabel: string;
+  requiredCredentialTypes: CredentialTypeId[];
+  source: 'vivora_careers' | 'viecai_adapter';
+  verifiedBusiness: boolean;
+  isDemoSynthetic: boolean;
+}
+
+export interface CareerApplication {
+  id: string;
+  listingId: string;
+  userId: string;
+  applicantName: string;
+  passportShared: boolean;
+  status: 'submitted' | 'shortlisted' | 'withdrawn';
+  note?: string;
+  appliedAt: string;
+}
+
+export interface EducationFinanceEntry {
+  id: string;
+  academyId: string;
+  type: 'tuition' | 'installment' | 'refund' | 'instructor_payout' | 'scholarship';
+  amountVnd: number; // integer VND (positive inflow or outflow per type)
+  referenceId: string;
+  note: string;
+  date: string;
+}
+

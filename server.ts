@@ -16,7 +16,8 @@ import {
   hasBookingConflict,
   verifyPassword,
 } from './server/engines.ts';
-import { ROLES_36 } from './src/shared/masterData.ts';
+import { registerEducationRoutes } from './server/educationRoutes.ts';
+import { ALL_ROLES_REGISTRY } from './src/shared/masterData.ts';
 import type {
   Appointment,
   BookingStatus,
@@ -90,7 +91,7 @@ function getUserPermissions(ds: AppDataset, userId: string): {
   const orgIds = new Set<string>();
 
   for (const a of assignments) {
-    const def = ROLES_36.find((r) => r.id === a.roleId);
+    const def = ALL_ROLES_REGISTRY.find((r) => r.id === a.roleId);
     if (def) {
       def.permissions.forEach((p) => permissions.add(p));
       def.workspaceAccess.forEach((w) => wsSet.add(w));
@@ -1301,6 +1302,18 @@ app.post('/api/ai/concierge', async (req, res) => {
       reply: buildGuidedFallback(message, locale, ds),
     });
   }
+});
+
+// --- Extension 37 Education, Credential & Career Routes ---
+registerEducationRoutes(app, {
+  appMode: APP_MODE,
+  requireAuth,
+  getDataset: (req) => getDatasetForSession(readSession(req)),
+  getAuthz: (ds, userId) => {
+    const authz = getUserPermissions(ds, userId);
+    return { roleIds: authz.roleIds, permissions: authz.permissions, orgIds: authz.orgIds };
+  },
+  ensureLoyalty: ensureLoyaltyAccount,
 });
 
 // --- Vite Dev Middleware / Production Static Serve ---

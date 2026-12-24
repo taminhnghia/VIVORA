@@ -1,4 +1,5 @@
-import { FEATURE_FLAGS_20 } from '../src/shared/masterData.ts';
+import { EDUCATION_FEATURE_FLAGS, FEATURE_FLAGS_20 } from '../src/shared/masterData.ts';
+import { createEducationSeed, type EducationDatasetSlice } from './educationSeed.ts';
 import type {
   Appointment,
   ArticleItem,
@@ -23,7 +24,7 @@ import type {
   VerificationRequest,
 } from '../src/shared/types.ts';
 
-export interface AppDataset {
+export interface AppDataset extends EducationDatasetSlice {
   organizations: Organization[];
   branches: Branch[];
   professionals: Professional[];
@@ -1176,7 +1177,16 @@ export function createSeedDataset(): AppDataset {
     { id: 'ra_09', userId: 'usr_demo_supplier', roleId: 'R29', organizationId: 'org_anvy', branchId: null, verifiedAttribute: true },
     { id: 'ra_10', userId: 'usr_demo_affiliate', roleId: 'R31', organizationId: null, branchId: null, verifiedAttribute: true },
     { id: 'ra_11', userId: 'usr_demo_admin', roleId: 'R35', organizationId: null, branchId: null, verifiedAttribute: true },
+    // Extension 37 education role assignments (org-scoped, preserving existing IDs)
+    { id: 'ra_e01', userId: 'usr_demo_consumer', roleId: 'E01', organizationId: null, branchId: null, verifiedAttribute: true },
+    { id: 'ra_e02', userId: 'usr_demo_owner', roleId: 'E05', organizationId: 'org_anvy', branchId: null, verifiedAttribute: true },
+    { id: 'ra_e03', userId: 'usr_demo_owner', roleId: 'E12', organizationId: 'org_anvy', branchId: null, verifiedAttribute: true },
+    { id: 'ra_e04', userId: 'usr_demo_pro', roleId: 'E02', organizationId: 'org_anvy', branchId: 'br_anvy_d1', verifiedAttribute: true },
+    { id: 'ra_e05', userId: 'usr_demo_manager', roleId: 'E07', organizationId: 'org_anvy', branchId: 'br_anvy_d1', verifiedAttribute: true },
+    { id: 'ra_e06', userId: 'usr_demo_admin', roleId: 'E16', organizationId: null, branchId: null, verifiedAttribute: true },
   ];
+
+  const educationSlice = createEducationSeed();
 
   return {
     organizations,
@@ -1193,11 +1203,12 @@ export function createSeedDataset(): AppDataset {
     careRoutines,
     familyMembers,
     verificationRequests,
-    featureFlags: structuredClone(FEATURE_FLAGS_20),
+    featureFlags: structuredClone([...FEATURE_FLAGS_20, ...EDUCATION_FEATURE_FLAGS]),
     auditLogs,
     notifications,
     articles,
     referrals,
     roleAssignments,
+    ...educationSlice,
   };
 }

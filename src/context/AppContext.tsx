@@ -21,6 +21,8 @@ export type ConsumerView =
   | 'myLife'
   | 'bookings'
   | 'membership'
+  | 'academy'
+  | 'careers'
   | 'account';
 
 export interface CartLine {

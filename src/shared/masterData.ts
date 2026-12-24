@@ -255,3 +255,75 @@ export const ECOSYSTEM_ADAPTERS_11 = [
   { id: 'vista24', name: 'Vista24', scope: 'Educational Media', status: 'adapter_ready' },
   { id: 'roar_coffee', name: 'ROAR Coffee', scope: 'Lifestyle Commerce', status: 'adapter_ready' },
 ];
+
+// =========================================================================
+// EXTENSION 37 — UNIFIED EDUCATION, TRAINING, CERTIFICATION & CAREER ECOSYSTEM
+// =========================================================================
+
+export const EDUCATION_ROLES_16: RoleDefinition[] = [
+  { id: 'E01', code: 'student', group: 'education', name: { 'vi-VN': 'Học viên', en: 'Student', 'zh-CN': '学员', 'ja-JP': '受講生', 'ko-KR': '수강생' }, privileged: false, requiresVerification: false, workspaceAccess: ['consumer'], permissions: ['academy.enroll', 'lms.learn', 'passport.own', 'careers.apply'] },
+  { id: 'E02', code: 'instructor', group: 'education', name: { 'vi-VN': 'Giảng viên', en: 'Instructor', 'zh-CN': '讲师', 'ja-JP': '講師', 'ko-KR': '강사' }, privileged: false, requiresVerification: true, workspaceAccess: ['consumer', 'training'], permissions: ['lms.teach', 'attendance.mark', 'assessment.grade'] },
+  { id: 'E03', code: 'teaching_assistant', group: 'education', name: { 'vi-VN': 'Trợ giảng', en: 'Teaching Assistant', 'zh-CN': '助教', 'ja-JP': 'ティーチングアシスタント', 'ko-KR': '조교' }, privileged: false, requiresVerification: false, workspaceAccess: ['consumer', 'training'], permissions: ['attendance.mark', 'lms.assist'] },
+  { id: 'E04', code: 'mentor', group: 'education', name: { 'vi-VN': 'Cố vấn chuyên môn', en: 'Mentor', 'zh-CN': '导师', 'ja-JP': 'メンター', 'ko-KR': '멘토' }, privileged: false, requiresVerification: true, workspaceAccess: ['consumer', 'training'], permissions: ['lms.assist', 'career.mentor'] },
+  { id: 'E05', code: 'training_center_owner', group: 'education', name: { 'vi-VN': 'Chủ trung tâm đào tạo', en: 'Training Center Owner', 'zh-CN': '培训中心负责人', 'ja-JP': '研修センターオーナー', 'ko-KR': '교육센터 대표' }, privileged: true, requiresVerification: true, workspaceAccess: ['consumer', 'business', 'training'], permissions: ['academy.manage', 'course.manage', 'attendance.mark', 'assessment.grade', 'credential.issue', 'training.finance', 'careers.post'] },
+  { id: 'E06', code: 'education_director', group: 'education', name: { 'vi-VN': 'Giám đốc đào tạo', en: 'Education Director', 'zh-CN': '教学总监', 'ja-JP': '教育ディレクター', 'ko-KR': '교육 디렉터' }, privileged: true, requiresVerification: true, workspaceAccess: ['consumer', 'training'], permissions: ['academy.manage', 'course.manage', 'credential.issue', 'training.finance'] },
+  { id: 'E07', code: 'academic_admin', group: 'education', name: { 'vi-VN': 'Quản trị học vụ', en: 'Academic Administrator', 'zh-CN': '教务管理员', 'ja-JP': '教務管理者', 'ko-KR': '학사 관리자' }, privileged: false, requiresVerification: false, workspaceAccess: ['consumer', 'training'], permissions: ['course.manage', 'attendance.mark'] },
+  { id: 'E08', code: 'admissions_officer', group: 'education', name: { 'vi-VN': 'Chuyên viên tuyển sinh', en: 'Admissions Officer', 'zh-CN': '招生专员', 'ja-JP': '入学担当', 'ko-KR': '입학 담당자' }, privileged: false, requiresVerification: false, workspaceAccess: ['consumer', 'training'], permissions: ['admissions.manage'] },
+  { id: 'E09', code: 'class_manager', group: 'education', name: { 'vi-VN': 'Quản lý lớp học', en: 'Class Manager', 'zh-CN': '班主任', 'ja-JP': 'クラスマネージャー', 'ko-KR': '학급 매니저' }, privileged: false, requiresVerification: false, workspaceAccess: ['consumer', 'training'], permissions: ['attendance.mark'] },
+  { id: 'E10', code: 'examiner', group: 'education', name: { 'vi-VN': 'Giám khảo thực hành', en: 'Examiner', 'zh-CN': '考评官', 'ja-JP': '試験官', 'ko-KR': '평가관' }, privileged: false, requiresVerification: true, workspaceAccess: ['consumer', 'training'], permissions: ['assessment.grade'] },
+  { id: 'E11', code: 'exam_admin', group: 'education', name: { 'vi-VN': 'Quản trị khảo thí', en: 'Examination Administrator', 'zh-CN': '考试管理员', 'ja-JP': '試験管理者', 'ko-KR': '시험 관리자' }, privileged: true, requiresVerification: true, workspaceAccess: ['consumer', 'training'], permissions: ['assessment.grade', 'course.manage'] },
+  { id: 'E12', code: 'credential_admin', group: 'education', name: { 'vi-VN': 'Quản trị chứng chỉ', en: 'Credential Administrator', 'zh-CN': '证书管理员', 'ja-JP': '資格証明書管理者', 'ko-KR': '자격증 관리자' }, privileged: true, requiresVerification: true, workspaceAccess: ['consumer', 'training'], permissions: ['credential.issue', 'credential.revoke'] },
+  { id: 'E13', code: 'internship_coordinator', group: 'education', name: { 'vi-VN': 'Điều phối thực tập', en: 'Internship Coordinator', 'zh-CN': '实习协调员', 'ja-JP': 'インターン調整担当', 'ko-KR': '실습 코디네이터' }, privileged: false, requiresVerification: false, workspaceAccess: ['consumer', 'training'], permissions: ['careers.post'] },
+  { id: 'E14', code: 'employer', group: 'education', name: { 'vi-VN': 'Nhà tuyển dụng', en: 'Employer', 'zh-CN': '雇主单位', 'ja-JP': '採用企業', 'ko-KR': '채용 기업' }, privileged: false, requiresVerification: true, workspaceAccess: ['consumer', 'business', 'training'], permissions: ['careers.post'] },
+  { id: 'E15', code: 'education_partner', group: 'education', name: { 'vi-VN': 'Đối tác giáo dục', en: 'Education Partner', 'zh-CN': '教育合作方', 'ja-JP': '教育パートナー', 'ko-KR': '교육 파트너' }, privileged: false, requiresVerification: true, workspaceAccess: ['consumer', 'training'], permissions: ['academy.manage'] },
+  { id: 'E16', code: 'quality_auditor', group: 'education', name: { 'vi-VN': 'Kiểm định chất lượng', en: 'Quality Auditor', 'zh-CN': '质量审核员', 'ja-JP': '品質監査人', 'ko-KR': '품질 감사원' }, privileged: true, requiresVerification: true, workspaceAccess: ['consumer', 'admin', 'training'], permissions: ['quality.audit', 'admin.overview'] },
+];
+
+export const ALL_ROLES_REGISTRY: RoleDefinition[] = [...ROLES_36, ...EDUCATION_ROLES_16];
+
+export const EDUCATION_ACADEMIES_8 = [
+  { id: 'beauty', name: { 'vi-VN': 'Học viện Làm đẹp', en: 'Beauty Academy', 'zh-CN': '美业学院', 'ja-JP': 'ビューティーアカデミー', 'ko-KR': '뷰티 아카데미' } },
+  { id: 'wellness', name: { 'vi-VN': 'Học viện Wellness', en: 'Wellness Academy', 'zh-CN': '康养学院', 'ja-JP': 'ウェルネスアカデミー', 'ko-KR': '웰니스 아카데미' } },
+  { id: 'fitness', name: { 'vi-VN': 'Học viện Thể hình', en: 'Fitness Academy', 'zh-CN': '健身学院', 'ja-JP': 'フィットネスアカデミー', 'ko-KR': '피트니스 아카데미' } },
+  { id: 'nutrition', name: { 'vi-VN': 'Học viện Dinh dưỡng', en: 'Nutrition Academy', 'zh-CN': '营养学院', 'ja-JP': '栄養アカデミー', 'ko-KR': '영양 아카데미' } },
+  { id: 'business', name: { 'vi-VN': 'Học viện Kinh doanh', en: 'Business Academy', 'zh-CN': '商业管理学院', 'ja-JP': 'ビジネスアカデミー', 'ko-KR': '비즈니스 아카데미' } },
+  { id: 'digital', name: { 'vi-VN': 'Học viện Số', en: 'Digital Academy', 'zh-CN': '数字学院', 'ja-JP': 'デジタルアカデミー', 'ko-KR': '디지털 아카데미' } },
+  { id: 'leadership', name: { 'vi-VN': 'Học viện Lãnh đạo', en: 'Leadership Academy', 'zh-CN': '领导力学院', 'ja-JP': 'リーダーシップアカデミー', 'ko-KR': '리더십 아카데미' } },
+  { id: 'professional', name: { 'vi-VN': 'Học viện Chuyên môn', en: 'Professional Academy', 'zh-CN': '专业技能学院', 'ja-JP': 'プロフェッショナルアカデミー', 'ko-KR': '프로페셔널 아카데미' } },
+] as const;
+
+export const CREDENTIAL_TYPES_5 = [
+  { id: 'course_completion', regulated: false, label: { 'vi-VN': 'Chứng nhận hoàn thành khóa học', en: 'Course Completion Certificate', 'zh-CN': '结业证明', 'ja-JP': '修了証', 'ko-KR': '수료증' } },
+  { id: 'internal_competency', regulated: false, label: { 'vi-VN': 'Chứng chỉ năng lực nội bộ', en: 'Internal Competency Certificate', 'zh-CN': '内部能力认证', 'ja-JP': '内部コンピテンシー認定', 'ko-KR': '내부 역량 인증서' } },
+  { id: 'corporate_training', regulated: false, label: { 'vi-VN': 'Chứng nhận đào tạo doanh nghiệp', en: 'Corporate Training Certificate', 'zh-CN': '企业内训证书', 'ja-JP': '企業研修認定証', 'ko-KR': '기업 교육 수료증' } },
+  { id: 'authorized_vocational', regulated: false, label: { 'vi-VN': 'Chứng chỉ nghề được ủy quyền', en: 'Authorized Vocational Qualification', 'zh-CN': '授权职业技能证书', 'ja-JP': '認可職業資格', 'ko-KR': '공인 직업 자격' } },
+  { id: 'regulated_professional', regulated: true, label: { 'vi-VN': 'Chứng chỉ hành nghề có điều kiện', en: 'Regulated Professional Credential', 'zh-CN': '受监管执业资格', 'ja-JP': '法規制専門資格', 'ko-KR': '규제 전문 면허 자격' } },
+] as const;
+
+export const QUALIFICATION_LEVELS = ['L1 Foundation', 'L2 Practitioner', 'L3 Senior Specialist', 'L4 Lead Instructor', 'L5 Master / Director'] as const;
+
+export const EDUCATION_PROMO_TEMPLATES = [
+  'ED01 Scholarship',
+  'ED02 Early Enrollment',
+  'ED03 Course Bundle',
+  'ED04 Alumni Discount',
+  'ED05 Group Enrollment',
+  'ED06 Referral Reward',
+  'ED07 Tuition Loyalty Points',
+  'ED08 Verified Completion Reward',
+  'ED09 Corporate Sponsorship',
+  'ED10 Pass Tuition Benefit',
+] as const;
+
+export const EXAMINATION_TYPES = ['quiz_mcq', 'written_assignment', 'practical_rubric', 'oral_defense', 'portfolio_review'] as const;
+
+export const INTERNSHIP_CATEGORIES = ['spa_therapy', 'skincare_advisor', 'pilates_coach', 'clinic_ops_non_clinical', 'academy_ta', 'wellness_marketing'] as const;
+
+export const EDUCATION_FEATURE_FLAGS: FeatureFlag[] = [
+  { id: 'E-FLAG-01', name: { 'vi-VN': 'VIVORA Academy & Marketplace', en: 'VIVORA Academy & Marketplace', 'zh-CN': 'VIVORA 学院与市场', 'ja-JP': 'VIVORA アカデミー', 'ko-KR': 'VIVORA 아카데미' }, description: { 'vi-VN': 'Danh mục 8 học viện & 3 mô hình đào tạo', en: '8 academies across 3 education models', 'zh-CN': '3种模式与8大学院', 'ja-JP': '3モデル・8アカデミー', 'ko-KR': '3개 모델 및 8개 아카데미' }, status: 'implemented', enabledInDemo: true, enabledInOfficial: true, requiresComplianceGate: false },
+  { id: 'E-FLAG-02', name: { 'vi-VN': 'Credential & QR Verification', en: 'Credential & QR Verification', 'zh-CN': '证书与二维码核验', 'ja-JP': '資格証明書・QR検証', 'ko-KR': '자격증 및 QR 검증' }, description: { 'vi-VN': 'Xác thực chứng chỉ công khai bảo mật riêng tư', en: 'Privacy-preserving public QR credential verification', 'zh-CN': '隐私保护公开二维码验真', 'ja-JP': 'プライバシー保護QR検証', 'ko-KR': '개인정보 보호 공개 QR 검증' }, status: 'implemented', enabledInDemo: true, enabledInOfficial: true, requiresComplianceGate: false },
+  { id: 'E-FLAG-03', name: { 'vi-VN': 'VIVORA Skill Passport', en: 'VIVORA Skill Passport', 'zh-CN': 'VIVORA 技能护照', 'ja-JP': 'VIVORA スキルパスポート', 'ko-KR': 'VIVORA 스킬 패스포트' }, description: { 'vi-VN': 'Hồ sơ năng lực cá nhân kiểm soát quyền xem', en: 'User-controlled competency profile for employers', 'zh-CN': '用户可控雇主授权能力档案', 'ja-JP': '閲覧制御付きスキル証明', 'ko-KR': '사용자 제어 역량 프로필' }, status: 'implemented', enabledInDemo: true, enabledInOfficial: true, requiresComplianceGate: false },
+  { id: 'E-FLAG-04', name: { 'vi-VN': 'Regulated Clinical Education', en: 'Regulated Clinical Education', 'zh-CN': '受监管医疗培训', 'ja-JP': '規制対象医療教育', 'ko-KR': '규제 대상 의료 교육' }, description: { 'vi-VN': 'Đào tạo y khoa / thẩm mỹ xâm lấn (khóa tuân thủ)', en: 'Medical / invasive training locked pending authorization', 'zh-CN': '执业培训需监管审批後开放', 'ja-JP': '認可完了まで停止中', 'ko-KR': '규제 승인 전까지 잠금' }, status: 'blocked', enabledInDemo: false, enabledInOfficial: false, requiresComplianceGate: true },
+  { id: 'E-FLAG-05', name: { 'vi-VN': 'ViecAI Career Sync', en: 'ViecAI Career Sync', 'zh-CN': 'ViecAI 招聘对接', 'ja-JP': 'ViecAI 採用連携', 'ko-KR': 'ViecAI 채용 연동' }, description: { 'vi-VN': 'Cổng kết nối tuyển dụng ngoài (sandbox adapter)', en: 'External recruitment adapter (sandbox ready)', 'zh-CN': '外部招聘适配器（沙箱就绪）', 'ja-JP': '外部採用連携アダプタ', 'ko-KR': '외부 채용 어댑터 (샌드박스)' }, status: 'in_progress', enabledInDemo: true, enabledInOfficial: false, requiresComplianceGate: false },
+];
+

@@ -3,6 +3,7 @@ import {
   Calendar,
   Compass,
   Globe,
+  GraduationCap,
   Heart,
   Home,
   MessageSquare,
@@ -43,9 +44,9 @@ export const Header: React.FC = () => {
   const navLinks: { id: ConsumerView; label: string }[] = [
     { id: 'explore', label: t.nav.explore },
     { id: 'shop', label: t.nav.shop },
+    { id: 'academy', label: t.nav.academy },
     { id: 'myLife', label: t.nav.myLife },
     { id: 'bookings', label: t.nav.bookings },
-    { id: 'membership', label: t.nav.membership },
   ];
 
   const handleNavClick = (id: ConsumerView) => {
@@ -56,9 +57,9 @@ export const Header: React.FC = () => {
 
   return (
     <div className="sticky top-0 z-40">
-      {/* Slim Demo / Mode indicator bar (kept under 32px) */}
+      {/* Compact Demo Mode bar (24px) */}
       {publicData?.appMode === 'demo' && (
-        <div className="bg-[#164B43] text-[#F8F5ED] dark:bg-[#1E2A26] dark:text-[#D8B784] text-[11px] h-7 flex items-center justify-between px-4 md:px-8 border-b border-[#164B43]/20 dark:border-white/10">
+        <div className="bg-[#164B43] text-[#F8F5ED] dark:bg-[#1E2A26] dark:text-[#D8B784] text-[11px] h-6 flex items-center justify-between px-4 md:px-6 border-b border-[#164B43]/20 dark:border-white/10">
           <span className="truncate">{t.brand.demoBanner}</span>
           <button
             onClick={() => setActiveWorkspace('demo')}
@@ -69,19 +70,17 @@ export const Header: React.FC = () => {
         </div>
       )}
 
-      {/* Strict 3-Zone Top Bar Contract: [Brand] — [5 single-line links] — [1 primary action] */}
-      <header className="bg-[#F8F5ED]/95 dark:bg-[#111715]/95 backdrop-blur-sm border-b border-[#222D2A]/10 dark:border-[#EDEAE2]/10">
-        <div className="max-w-[1440px] mx-auto px-4 md:px-8 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Wordmark only */}
+      {/* Compact SMP 02 3-Zone Top Bar (48px): [Brand] — [5 single-line links] — [1 primary action] */}
+      <header className="bg-[#F8F5ED] dark:bg-[#111715] border-b border-[#222D2A]/12 dark:border-[#EDEAE2]/12">
+        <div className="max-w-[1440px] mx-auto px-4 md:px-6 h-12 flex items-center justify-between gap-6">
           <button
             onClick={() => handleNavClick('home')}
-            className="font-display text-2xl font-semibold tracking-[0.14em] text-[#164B43] dark:text-[#EDEAE2] whitespace-nowrap shrink-0 cursor-pointer"
+            className="font-display text-xl font-semibold tracking-[0.14em] text-[#164B43] dark:text-[#EDEAE2] whitespace-nowrap shrink-0 cursor-pointer"
           >
             VIVORA
           </button>
 
-          {/* Zone 2: 5 concise single-line links */}
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#53615D] dark:text-[#B5C1BC]" aria-label="Primary navigation">
+          <nav className="hidden md:flex items-center gap-6 text-[13px] font-medium text-[#53615D] dark:text-[#B5C1BC]" aria-label="Primary navigation">
             {navLinks.map((item) => {
               const active = activeWorkspace === 'consumer' && consumerView === item.id;
               return (
@@ -100,7 +99,6 @@ export const Header: React.FC = () => {
             })}
           </nav>
 
-          {/* Zone 3: 1 primary action */}
           <div className="flex items-center shrink-0">
             <button
               onClick={() => {
@@ -111,7 +109,7 @@ export const Header: React.FC = () => {
                   setAuthOpen(true);
                 }
               }}
-              className="px-4 py-2 text-xs font-semibold rounded-lg bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] hover:bg-[#103A34] dark:hover:bg-[#A5C2B5] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-3.5 py-1.5 text-xs font-semibold rounded-md bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] hover:bg-[#103A34] dark:hover:bg-[#A5C2B5] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {user ? user.fullName : t.nav.signIn}
             </button>
@@ -119,15 +117,15 @@ export const Header: React.FC = () => {
         </div>
       </header>
 
-      {/* Secondary Workspace & Locale Toolbar (below <header> to keep header 3-zone pure) */}
-      <div className="hidden md:block bg-[#EFEBE1]/80 dark:bg-[#18201E]/95 border-b border-[#222D2A]/10 dark:border-[#EDEAE2]/10">
-        <div className="max-w-[1440px] mx-auto px-8 h-10 flex items-center justify-between gap-4 text-xs">
-          {/* Workspace Switcher */}
-          <div className="flex items-center gap-1">
+      {/* Secondary Compact Workspace & Utility Toolbar (36px) */}
+      <div className="hidden md:block bg-[#EFEBE1] dark:bg-[#18201E] border-b border-[#222D2A]/10 dark:border-[#EDEAE2]/10">
+        <div className="max-w-[1440px] mx-auto px-6 h-9 flex items-center justify-between gap-4 text-[12px]">
+          <div className="flex items-center gap-1 overflow-x-auto">
             {(
               [
                 { id: 'consumer', label: t.nav.consumerApp, icon: Home },
                 { id: 'business', label: t.nav.businessOs, icon: Briefcase },
+                { id: 'training', label: t.nav.trainingOs, icon: GraduationCap },
                 { id: 'admin', label: t.nav.adminCenter, icon: ShieldCheck },
                 { id: 'demo', label: t.nav.demoCenter, icon: Sparkles },
               ] as { id: WorkspaceType; label: string; icon: React.ElementType }[]
@@ -140,7 +138,7 @@ export const Header: React.FC = () => {
                   <button
                     key={ws.id}
                     onClick={() => setActiveWorkspace(ws.id)}
-                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                       active
                         ? 'bg-[#FFFFFF] dark:bg-[#202A27] text-[#164B43] dark:text-[#EDEAE2] font-semibold'
                         : 'text-[#53615D] dark:text-[#B5C1BC] hover:text-[#222D2A] dark:hover:text-[#EDEAE2]'
@@ -151,13 +149,35 @@ export const Header: React.FC = () => {
                   </button>
                 );
               })}
+
+            <span className="mx-1.5 text-[#222D2A]/20 dark:text-[#EDEAE2]/20" aria-hidden="true">|</span>
+
+            <button
+              onClick={() => handleNavClick('careers')}
+              className={`px-2 py-1 rounded whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                activeWorkspace === 'consumer' && consumerView === 'careers'
+                  ? 'text-[#164B43] dark:text-[#EDEAE2] font-semibold underline underline-offset-4'
+                  : 'text-[#53615D] dark:text-[#B5C1BC] hover:text-[#222D2A] dark:hover:text-[#EDEAE2]'
+              }`}
+            >
+              {t.nav.careers}
+            </button>
+            <button
+              onClick={() => handleNavClick('membership')}
+              className={`px-2 py-1 rounded whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                activeWorkspace === 'consumer' && consumerView === 'membership'
+                  ? 'text-[#164B43] dark:text-[#EDEAE2] font-semibold underline underline-offset-4'
+                  : 'text-[#53615D] dark:text-[#B5C1BC] hover:text-[#222D2A] dark:hover:text-[#EDEAE2]'
+              }`}
+            >
+              {t.nav.membership}
+            </button>
           </div>
 
-          {/* Utility controls: Concierge, Bag, Language, Theme */}
-          <div className="flex items-center gap-4 text-[#53615D] dark:text-[#B5C1BC]">
+          <div className="flex items-center gap-4 text-[#53615D] dark:text-[#B5C1BC] shrink-0">
             <button
               onClick={() => setConciergeOpen(true)}
-              className="flex items-center gap-1.5 hover:text-[#164B43] dark:hover:text-[#EDEAE2] whitespace-nowrap shrink-0 cursor-pointer"
+              className="flex items-center gap-1 hover:text-[#164B43] dark:hover:text-[#EDEAE2] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{t.nav.concierge}</span>
@@ -165,7 +185,7 @@ export const Header: React.FC = () => {
 
             <button
               onClick={() => setCartOpen(true)}
-              className="flex items-center gap-1.5 hover:text-[#164B43] dark:hover:text-[#EDEAE2] whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
+              className="flex items-center gap-1 hover:text-[#164B43] dark:hover:text-[#EDEAE2] whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
             >
               <ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{t.nav.cart}{cartCount > 0 ? ` (${cartCount})` : ''}</span>
@@ -190,7 +210,7 @@ export const Header: React.FC = () => {
             <button
               onClick={toggleTheme}
               aria-label={theme === 'light' ? t.common.darkMode : t.common.lightMode}
-              className="flex items-center gap-1 hover:text-[#164B43] dark:hover:text-[#EDEAE2] whitespace-nowrap shrink-0 cursor-pointer"
+              className="flex items-center hover:text-[#164B43] dark:hover:text-[#EDEAE2] whitespace-nowrap shrink-0 cursor-pointer"
             >
               {theme === 'light' ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
             </button>

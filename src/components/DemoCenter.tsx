@@ -57,6 +57,7 @@ export const DemoCenter: React.FC = () => {
             {t.demo.subtitle}
           </p>
           <p className="text-xs text-[#6F7D79] dark:text-[#8B9A94] mt-1">{t.demo.isolatedNote}</p>
+          <p className="text-xs text-[#9B6418] dark:text-[#E3BA78] mt-1 font-medium">{t.academy.demoInvalidNotice}</p>
         </div>
 
         {user && (

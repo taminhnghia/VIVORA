@@ -16,17 +16,18 @@ VIVORA is a unified modular-monolith platform connecting consumers, families, pr
 - **Platform Admin Center**: Verification Queue (`Approve` / `Reject` audited), Master Data Center (MD01–MD30, R01–R36, 11 ecosystem adapters), V01–V20 Feature Flag toggles, Audit Logs, and Environment Mode view.
 - **Isolated Demo Experience Center**: One-click access to 9 personas with session-isolated datasets and reset capability (blocked when `APP_MODE=official`).
 - **Safe AI / Guided Concierge**: Server-side `/api/ai/concierge` endpoint using `@google/genai` (`gemini-helium`, `store: false`) when `GEMINI_API_KEY` is configured, falling back honestly to clearly labeled non-AI guided assistance with medical emergency escalation.
-- **Database Migration**: Production-ready Supabase PostgreSQL schema in `supabase/migrations/001_initial_schema.sql` with RLS policies, integer VND currency columns, append-only ledger uniqueness, and double-booking exclusion constraints.
+- **Database Migration**: Production-ready Supabase PostgreSQL schemas in `supabase/migrations/001_initial_schema.sql` and incremental `002_education_ecosystem.sql` with RLS policies, integer VND currency columns, append-only ledger uniqueness, double-booking exclusion constraints, and credential issuance guards.
+- **SMP 02 & Extension 37 — Education, Certification & Careers**: Compact 48px V2 shell, 3 education models, 8 VIVORA Academies, 16 org-scoped education roles (`E01–E16`), Course Marketplace & comparison, LMS (lessons, practical logs, quizzes, AI Learning Assistant), Credential & offline SVG QR Verification (privacy-preserving, demo-invalid notice, never issued on payment alone), user-controlled VIVORA Skill Passport, VIVORA Careers (+ ViecAI sandbox adapter), and Training OS (attendance, assessments, issuance/revocation, integer VND finance chart & CSV export).
 
 ## Scripts
 
 ```bash
 npm run dev      # Start unified Express + Vite dev server on port 3000
-npm run test     # Run automated unit tests (auth, i18n parity, promos, loyalty, booking conflict)
+npm run test     # Run automated unit tests (SMFP 01 + Extension 37)
 npm run lint     # TypeScript strict check (tsc --noEmit)
 npm run build    # Production Vite build
 ```
 
-## Two-Environment Deployment
+## Documentation
 
-See `docs/DEPLOYMENT.md` for Supabase Demo vs Official setup, Vercel environment variables, and rollback instructions.
+See `docs/SMP02_BASELINE.md`, `docs/SMP02_IMPLEMENTATION_REPORT.md`, `docs/FEATURE_READINESS.md`, `docs/SECURITY_REVIEW.md`, `docs/RESPONSIVE_TEST_REPORT.md`, `docs/KNOWN_ISSUES.md`, and `docs/DEPLOYMENT.md`.

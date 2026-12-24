@@ -11,7 +11,18 @@ import {
 import { createSeedDataset } from '../server/seed.ts';
 import { DICTIONARIES } from '../src/i18n/index.ts';
 import {
+  buildPublicCredentialView,
+  createCredentialRecord,
+  evaluateTuitionPromotion,
+  gradeQuizAttempt,
+  summarizeEducationFinance,
+  validateCredentialIssuance,
+} from '../server/educationEngines.ts';
+import {
+  CREDENTIAL_TYPES_5,
   ECOSYSTEM_ADAPTERS_11,
+  EDUCATION_ACADEMIES_8,
+  EDUCATION_ROLES_16,
   FEATURE_FLAGS_20,
   INDUSTRIES_36,
   MASTER_DATA_DOMAINS_30,
@@ -184,6 +195,94 @@ test('double-booking guard detects overlapping slots and ignores cancelled booki
   const today = new Date().toISOString().slice(0, 10);
   assert.equal(hasBookingConflict(seed.appointments, 'pro_ha', today, '15:30', 60), true);
   assert.equal(hasBookingConflict(seed.appointments, 'pro_ha', today, '16:30', 60), false);
+});
+
+// 7. Extension 37 Master Data & Education Ecosystem Tests
+test('Extension 37 master registries match specification counts', () => {
+  assert.equal(EDUCATION_ROLES_16.length, 16);
+  assert.equal(EDUCATION_ACADEMIES_8.length, 8);
+  assert.equal(CREDENTIAL_TYPES_5.length, 5);
+});
+
+test('tuition promotions use integer VND math, block stacking, and block regulated courses', () => {
+  const beautyCourse = seed.courses.find((c) => c.id === 'crs_beauty_101')!;
+  const res = evaluateTuitionPromotion({ course: beautyCourse, code: 'SCHOLAR15', isAlumni: false });
+  assert.equal(res.discountVnd, 720_000);
+  assert.equal(res.finalTuitionVnd, 4_080_000);
+
+  const alumniBlocked = evaluateTuitionPromotion({ course: beautyCourse, code: 'ALUMNI12', isAlumni: false });
+  assert.equal(alumniBlocked.reason, 'alumni_only');
+
+  const clinicalCourse = seed.courses.find((c) => c.id === 'crs_clinical_locked')!;
+  const clinicalPromo = evaluateTuitionPromotion({ course: clinicalCourse, code: 'SCHOLAR15', isAlumni: true });
+  assert.equal(clinicalPromo.discountVnd, 0);
+  assert.equal(clinicalPromo.reason, 'regulated_no_promo');
+});
+
+test('quiz grading enforces 70% pass threshold', () => {
+  assert.equal(gradeQuizAttempt([0, 1, 2], [0, 1, 2]).passed, true);
+  assert.equal(gradeQuizAttempt([0, 1], [0, 0]).passed, false);
+});
+
+test('credential issuance forbids payment-only, unverified issuer, and regulated issuance', () => {
+  const beautyCourse = seed.courses.find((c) => c.id === 'crs_beauty_101')!;
+  const vivoraAcademy = seed.academies.find((a) => a.id === 'acad_vivora')!;
+  const pendingAcademy = seed.academies.find((a) => a.id === 'acad_sen_pending')!;
+  const completedEnr = seed.enrollments.find((e) => e.id === 'enr_01')!;
+  const paidOnlyEnr = {
+    ...completedEnr,
+    id: 'enr_paid_only',
+    completedLessonIds: [],
+    practicalHoursLogged: 0,
+    quizScorePct: null,
+    practicalPassed: false,
+  };
+
+  assert.equal(
+    validateCredentialIssuance({ course: beautyCourse, academy: vivoraAcademy, enrollment: paidOnlyEnr }).ok,
+    false
+  );
+  assert.equal(
+    validateCredentialIssuance({ course: beautyCourse, academy: pendingAcademy, enrollment: completedEnr }).ok,
+    false
+  );
+  const clinicalCourse = seed.courses.find((c) => c.id === 'crs_clinical_locked')!;
+  assert.equal(
+    validateCredentialIssuance({ course: clinicalCourse, academy: vivoraAcademy, enrollment: completedEnr }).ok,
+    false
+  );
+  assert.equal(
+    validateCredentialIssuance({ course: beautyCourse, academy: vivoraAcademy, enrollment: completedEnr }).ok,
+    true
+  );
+});
+
+test('public QR credential view preserves privacy and flags synthetic demo credentials', () => {
+  const beautyCourse = seed.courses.find((c) => c.id === 'crs_beauty_101')!;
+  const vivoraAcademy = seed.academies.find((a) => a.id === 'acad_vivora')!;
+  const completedEnr = seed.enrollments.find((e) => e.id === 'enr_01')!;
+  const cred = createCredentialRecord({
+    course: beautyCourse,
+    academy: vivoraAcademy,
+    enrollment: completedEnr,
+    issuerActorName: 'Admin Demo',
+    isDemoMode: true,
+    existingCount: 2,
+  });
+  const privatePassport = { ...seed.skillPassports[0], showPublicHolderName: false, showPracticalHours: false };
+  const pub = buildPublicCredentialView(cred, privatePassport, completedEnr);
+  assert.equal(pub.realWorldValid, false);
+  assert.equal(pub.isDemoSynthetic, true);
+  assert.ok(pub.holderDisplayName.includes('***'));
+  assert.equal(pub.practicalHoursLogged, undefined);
+});
+
+test('education finance summary computes exact integer VND totals', () => {
+  const sum = summarizeEducationFinance(seed.educationFinance);
+  assert.equal(sum.grossTuitionVnd, 5_980_000);
+  assert.equal(sum.scholarshipsVnd, 720_000);
+  assert.equal(sum.instructorPayoutsVnd, 1_200_000);
+  assert.equal(sum.netRevenueVnd, 4_780_000);
 });
 
 console.log(`\nAll ${passed} VIVORA verification tests passed.`);
