@@ -1,0 +1,50 @@
+import React from 'react';
+import { useApp } from '../context/AppContext.tsx';
+
+export const Footer: React.FC = () => {
+  const { t, setActiveWorkspace, setConsumerView, setConciergeOpen } = useApp();
+
+  return (
+    <footer className="border-t border-[#222D2A]/10 dark:border-[#EDEAE2]/10 bg-[#EFEBE1]/50 dark:bg-[#141B18] mt-8 pb-20 md:pb-8">
+      <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-12 grid sm:grid-cols-2 lg:grid-cols-4 gap-8 text-sm">
+        <div>
+          <div className="font-display text-2xl font-semibold tracking-[0.14em] text-[#164B43] dark:text-[#EDEAE2]">
+            VIVORA
+          </div>
+          <p className="text-xs text-[#53615D] dark:text-[#B5C1BC] mt-2 leading-relaxed max-w-[30ch]">
+            {t.footer.tagline}
+          </p>
+        </div>
+
+        <div>
+          <div className="font-semibold text-[#222D2A] dark:text-[#EDEAE2] mb-3">{t.footer.explore}</div>
+          <ul className="space-y-2 text-xs text-[#53615D] dark:text-[#B5C1BC]">
+            <li><button onClick={() => { setActiveWorkspace('consumer'); setConsumerView('explore'); }} className="hover:underline cursor-pointer">{t.nav.explore}</button></li>
+            <li><button onClick={() => { setActiveWorkspace('consumer'); setConsumerView('shop'); }} className="hover:underline cursor-pointer">{t.nav.shop}</button></li>
+            <li><button onClick={() => { setActiveWorkspace('consumer'); setConsumerView('membership'); }} className="hover:underline cursor-pointer">{t.nav.membership}</button></li>
+            <li><button onClick={() => { setActiveWorkspace('consumer'); setConsumerView('myLife'); }} className="hover:underline cursor-pointer">{t.nav.myLife}</button></li>
+          </ul>
+        </div>
+
+        <div>
+          <div className="font-semibold text-[#222D2A] dark:text-[#EDEAE2] mb-3">{t.footer.ecosystem}</div>
+          <ul className="space-y-2 text-xs text-[#53615D] dark:text-[#B5C1BC]">
+            <li><button onClick={() => setActiveWorkspace('demo')} className="hover:underline cursor-pointer">{t.nav.demoCenter}</button></li>
+            <li><button onClick={() => setConciergeOpen(true)} className="hover:underline cursor-pointer">{t.nav.concierge}</button></li>
+          </ul>
+        </div>
+
+        <div>
+          <div className="font-semibold text-[#222D2A] dark:text-[#EDEAE2] mb-3">{t.footer.legal}</div>
+          <p className="text-xs text-[#6F7D79] dark:text-[#8B9A94] leading-relaxed">
+            {t.footer.disclaimer}
+          </p>
+        </div>
+      </div>
+      <div className="max-w-[1440px] mx-auto px-4 md:px-8 pt-6 border-t border-[#222D2A]/8 dark:border-[#EDEAE2]/8 flex flex-col sm:flex-row justify-between gap-2 text-xs text-[#6F7D79] dark:text-[#8B9A94]">
+        <span>© {new Date().getFullYear()} VIVORA · {t.brand.tagline}</span>
+        <span>{t.brand.syntheticNotice}</span>
+      </div>
+    </footer>
+  );
+};

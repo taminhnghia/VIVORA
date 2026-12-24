@@ -1,0 +1,6 @@
+{
+  "name": "VIVORA — Live Well. Shine Bright.",
+  "description": "Unified Health, Beauty & Wellness Super App connecting consumers, professionals, businesses, commerce, loyalty, and multi-tenant operations across five native languages.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

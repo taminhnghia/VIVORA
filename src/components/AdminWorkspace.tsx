@@ -1,0 +1,292 @@
+import {
+  Activity,
+  CheckCircle2,
+  Database,
+  Flag,
+  LayoutDashboard,
+  Server,
+  ShieldCheck,
+} from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useApp } from '../context/AppContext.tsx';
+import { formatDate } from '../i18n/index.ts';
+import {
+  ECOSYSTEM_ADAPTERS_11,
+  MASTER_DATA_DOMAINS_30,
+  ROLES_36,
+} from '../shared/masterData.ts';
+import type {
+  AuditLog,
+  FeatureFlag,
+  Organization,
+  VerificationRequest,
+} from '../shared/types.ts';
+
+interface AdminPayload {
+  appMode: 'demo' | 'official';
+  demoLoginEnabled: boolean;
+  demoResetEnabled: boolean;
+  organizations: Organization[];
+  verificationRequests: VerificationRequest[];
+  featureFlags: FeatureFlag[];
+  auditLogs: AuditLog[];
+  counts: Record<string, number>;
+}
+
+type AdminSection = 'overview' | 'verification' | 'masterData' | 'flags' | 'audit' | 'environment';
+
+export const AdminWorkspace: React.FC = () => {
+  const { locale, t, apiFetch, setActiveWorkspace, resetDemoSession, pushToast, dataRevision, bumpRevision } = useApp();
+  const [section, setSection] = useState<AdminSection>('overview');
+  const [data, setData] = useState<AdminPayload | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadData = useCallback(async () => {
+    try {
+      setError(null);
+      const res = await apiFetch<AdminPayload>('/api/admin/overview');
+      setData(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'ADMIN_ACCESS_DENIED');
+    }
+  }, [apiFetch]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData, dataRevision]);
+
+  if (error) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-20 text-center space-y-4">
+        <h1 className="font-display text-3xl font-semibold text-[#222D2A] dark:text-[#EDEAE2]">{t.admin.title}</h1>
+        <p className="text-sm text-[#53615D] dark:text-[#B5C1BC]">{error}</p>
+        <button
+          onClick={() => setActiveWorkspace('demo')}
+          className="px-5 py-2.5 rounded-lg bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] text-sm font-semibold cursor-pointer"
+        >
+          {t.hero.demoCta}
+        </button>
+      </div>
+    );
+  }
+
+  const handleVerify = async (id: string, status: 'verified' | 'rejected') => {
+    await apiFetch(`/api/admin/verifications/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+    bumpRevision();
+    pushToast(`${id} → ${status}`, 'success');
+  };
+
+  const handleToggleFlag = async (flag: FeatureFlag) => {
+    await apiFetch(`/api/admin/flags/${flag.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ enabledInDemo: !flag.enabledInDemo }),
+    });
+    bumpRevision();
+  };
+
+  const navItems: { id: AdminSection; label: string; icon: React.ElementType }[] = [
+    { id: 'overview', label: t.admin.nav.overview, icon: LayoutDashboard },
+    { id: 'verification', label: t.admin.nav.verification, icon: ShieldCheck },
+    { id: 'masterData', label: t.admin.nav.masterData, icon: Database },
+    { id: 'flags', label: t.admin.nav.flags, icon: Flag },
+    { id: 'audit', label: t.admin.nav.audit, icon: Activity },
+    { id: 'environment', label: t.admin.nav.environment, icon: Server },
+  ];
+
+  return (
+    <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-8 pb-20 flex flex-col lg:flex-row gap-8">
+      <aside className="lg:w-60 shrink-0">
+        <div className="mb-4 px-2">
+          <div className="font-display text-xl font-semibold text-[#164B43] dark:text-[#EDEAE2]">{t.admin.title}</div>
+          <p className="text-[11px] text-[#6F7D79] mt-1">{t.admin.healthPrivacyNote}</p>
+        </div>
+        <nav className="flex lg:flex-col gap-1 overflow-x-auto pb-2 lg:pb-0">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                onClick={() => setSection(item.id)}
+                className={`flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg whitespace-nowrap shrink-0 cursor-pointer ${
+                  section === item.id
+                    ? 'bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] font-medium'
+                    : 'text-[#53615D] dark:text-[#B5C1BC] hover:bg-[#EFEBE1] dark:hover:bg-[#18201E]'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </aside>
+
+      <main className="flex-1 min-w-0 space-y-8">
+        {!data ? (
+          <div className="py-12 text-sm text-[#6F7D79]">{t.common.loading}</div>
+        ) : (
+          <>
+            {section === 'overview' && (
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                {Object.entries(data.counts).map(([k, v]) => (
+                  <div key={k} className="p-5 bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl">
+                    <div className="text-xs text-[#6F7D79] capitalize">{k}</div>
+                    <div className="font-mono text-2xl font-medium tabular-nums mt-1">{v}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {(section === 'overview' || section === 'verification') && (
+              <div className="bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl overflow-hidden">
+                <div className="px-5 py-4 border-b border-[#222D2A]/10 dark:border-[#EDEAE2]/10">
+                  <h2 className="text-base font-semibold">{t.admin.nav.verification}</h2>
+                </div>
+                <div className="divide-y divide-[#222D2A]/6 dark:divide-[#EDEAE2]/6">
+                  {data.verificationRequests.map((vr) => (
+                    <div key={vr.id} className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div>
+                        <div className="text-xs font-mono text-[#6F7D79]">
+                          {vr.entityType} · {vr.status} · {formatDate(vr.submittedAt, locale)}
+                        </div>
+                        <div className="text-sm font-semibold mt-0.5">{vr.entityName}</div>
+                        <div className="text-xs text-[#53615D] dark:text-[#B5C1BC]">{vr.documentLabel}</div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => void handleVerify(vr.id, 'verified')}
+                          className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] cursor-pointer"
+                        >
+                          {t.admin.approve}
+                        </button>
+                        <button
+                          onClick={() => void handleVerify(vr.id, 'rejected')}
+                          className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[#9B3030]/30 text-[#9B3030] cursor-pointer"
+                        >
+                          {t.admin.reject}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {section === 'masterData' && (
+              <div className="space-y-8">
+                <div>
+                  <h2 className="font-display text-2xl font-semibold mb-4">Master Data Domains (MD01–MD30)</h2>
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2 text-xs text-[#53615D] dark:text-[#B5C1BC]">
+                    {MASTER_DATA_DOMAINS_30.map((md) => (
+                      <div key={md} className="py-2 border-b border-[#222D2A]/8 dark:border-[#EDEAE2]/8">{md}</div>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <h2 className="font-display text-2xl font-semibold mb-4">Role Profiles (R01–R36)</h2>
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2 text-xs">
+                    {ROLES_36.map((r) => (
+                      <div key={r.id} className="py-2 border-b border-[#222D2A]/8 dark:border-[#EDEAE2]/8 flex justify-between">
+                        <span>{r.id} · {r.name[locale]}</span>
+                        <span className="text-[#6F7D79]">{r.group}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <h2 className="font-display text-2xl font-semibold mb-4">Ecosystem Adapters (11)</h2>
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2 text-xs">
+                    {ECOSYSTEM_ADAPTERS_11.map((ad) => (
+                      <div key={ad.id} className="py-2 border-b border-[#222D2A]/8 dark:border-[#EDEAE2]/8 flex justify-between">
+                        <span className="font-medium">{ad.name}</span>
+                        <span className="text-[#6F7D79]">{ad.scope}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {section === 'flags' && (
+              <div className="bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl divide-y divide-[#222D2A]/6 dark:divide-[#EDEAE2]/6">
+                {data.featureFlags.map((flag) => (
+                  <div key={flag.id} className="px-5 py-3.5 flex items-center justify-between gap-4">
+                    <div>
+                      <div className="text-sm font-medium">
+                        {flag.id} · {flag.name[locale]}
+                      </div>
+                      <div className="text-xs text-[#6F7D79]">
+                        {flag.description[locale]} · {flag.status}
+                        {flag.requiresComplianceGate ? ` · ${t.sections.regulatedLocked}` : ''}
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => void handleToggleFlag(flag)}
+                      className={`px-3 py-1 text-xs font-medium rounded-md border cursor-pointer whitespace-nowrap ${
+                        flag.enabledInDemo
+                          ? 'bg-[#164B43] text-[#F8F5ED] border-[#164B43] dark:bg-[#8EAEA0] dark:text-[#111715]'
+                          : 'border-[#222D2A]/20 dark:border-[#EDEAE2]/20'
+                      }`}
+                    >
+                      Demo: {flag.enabledInDemo ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {section === 'audit' && (
+              <div className="bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="border-b border-[#222D2A]/10 dark:border-[#EDEAE2]/10 text-[#6F7D79]">
+                    <tr>
+                      <th className="text-left px-4 py-3 font-medium">Timestamp</th>
+                      <th className="text-left px-4 py-3 font-medium">Actor</th>
+                      <th className="text-left px-4 py-3 font-medium">Action</th>
+                      <th className="text-left px-4 py-3 font-medium">Detail</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#222D2A]/6 dark:divide-[#EDEAE2]/6">
+                    {data.auditLogs.map((log) => (
+                      <tr key={log.id}>
+                        <td className="px-4 py-3 font-mono whitespace-nowrap text-[#6F7D79]">{formatDate(log.timestamp, locale)}</td>
+                        <td className="px-4 py-3">{log.actorName}</td>
+                        <td className="px-4 py-3 font-mono">{log.action}</td>
+                        <td className="px-4 py-3 text-[#53615D] dark:text-[#B5C1BC]">{log.detail}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {section === 'environment' && (
+              <div className="p-6 bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl space-y-4 max-w-2xl">
+                <div className="flex items-center gap-2 text-[#164B43] dark:text-[#8EAEA0]">
+                  <CheckCircle2 className="w-5 h-5" />
+                  <h2 className="text-base font-semibold">Mode: {data.appMode.toUpperCase()}</h2>
+                </div>
+                <p className="text-sm text-[#53615D] dark:text-[#B5C1BC]">{t.admin.envWarning}</p>
+                <div className="text-xs space-y-1.5 font-mono text-[#6F7D79]">
+                  <div>demoLoginEnabled: {String(data.demoLoginEnabled)}</div>
+                  <div>demoResetEnabled: {String(data.demoResetEnabled)}</div>
+                </div>
+                {data.demoResetEnabled && (
+                  <button
+                    onClick={() => void resetDemoSession()}
+                    className="px-4 py-2 text-xs font-semibold rounded-lg border border-[#222D2A]/20 dark:border-[#EDEAE2]/20 cursor-pointer"
+                  >
+                    {t.admin.demoReset}
+                  </button>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </main>
+    </div>
+  );
+};

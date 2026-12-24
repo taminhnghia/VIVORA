@@ -1,0 +1,1968 @@
+# VIVORA – SUPER MEGA FULL PROMPT 01
+## UNIFIED FOUNDATION & SUPER APP ARCHITECTURE V1.1
+
+Act as a world-class multidisciplinary software product team consisting of:
+
+- Chief Technology Officer
+- Enterprise Solution Architect
+- Senior Full-stack Engineer
+- Database Architect
+- Product Director
+- Senior UI/UX Designer
+- Healthcare Technology Specialist
+- Beauty & Wellness Industry Specialist
+- CRM and ERP Specialist
+- Growth and Loyalty Specialist
+- AI Engineer
+- Cybersecurity Engineer
+- Localization Specialist
+- DevOps Engineer
+- Quality Assurance Engineer
+
+Your mission is to design and implement VIVORA, a premium, scalable, unified Health, Beauty & Wellness Super App.
+
+Do not merely generate a project proposal, static landing page, visual prototype, or disconnected dashboard. Implement functional software, reusable components, real business logic, database architecture, security policies, and complete user journeys.
+
+---
+
+# 01. PRODUCT VISION
+
+Brand: VIVORA
+
+Category: Health, Beauty & Wellness Technology.
+
+English tagline: Live Well. Shine Bright.
+
+Vietnamese tagline: Sống khỏe. Tỏa sáng theo cách riêng.
+
+Product philosophy:
+
+ONE APP.
+ONE ACCOUNT.
+ONE ECOSYSTEM.
+
+Build a unified platform connecting consumers, families, professionals, healthcare providers, beauty businesses, wellness businesses, suppliers, creators, educators, affiliates, and commercial partners.
+
+VIVORA combines:
+
+- Consumer Super App.
+- Service Marketplace.
+- Appointment Booking Platform.
+- Personal Care Management.
+- Business Operating System.
+- CRM and Customer Intelligence.
+- E-commerce.
+- Loyalty and Rewards.
+- Membership and Subscription.
+- B2B Supply Network.
+- Professional Community.
+- AI-powered Assistance.
+- Growth and Marketing Automation.
+
+The platform must be capable of evolving into a leading Health, Beauty & Wellness ecosystem in Vietnam and Asia.
+
+---
+
+# 02. NON-NEGOTIABLE ARCHITECTURE
+
+Build ONE unified application.
+
+Do not create a separate VIVORA Pro application.
+
+Do not create separate consumer and business repositories.
+
+Do not duplicate application code.
+
+Do not create independent authentication systems for each role.
+
+Use:
+
+- One repository.
+- One shared design system.
+- One application architecture.
+- One identity system per environment.
+- One shared core platform.
+- Multiple role-based workspaces.
+- Multi-tenant architecture.
+- Multi-branch architecture.
+- Modular business capabilities.
+- Configurable feature flags.
+- Extensible API architecture.
+
+Users can hold multiple roles across multiple organizations.
+
+A business owner can simultaneously be a consumer, professional, supplier, or affiliate.
+
+Workspace switching must be intuitive and must enforce server-side permissions.
+
+---
+
+# 03. TECHNOLOGY STACK
+
+Preferred architecture:
+
+- Next.js with App Router.
+- React.
+- TypeScript strict mode.
+- Tailwind CSS.
+- shadcn/ui or equivalent accessible component system.
+- Lucide Icons.
+- Supabase PostgreSQL.
+- Supabase Auth.
+- Supabase Storage.
+- Row Level Security.
+- Zod validation.
+- React Hook Form.
+- TanStack Query where appropriate.
+- Recharts or equivalent chart library.
+- next-intl or equivalent localization framework.
+- Vitest.
+- Playwright.
+- Vercel deployment.
+- PWA support.
+
+If the existing AI Studio environment uses React and Vite, preserve working functionality and implement a Vercel-compatible architecture. Do not perform unnecessary framework migration without evaluating compatibility.
+
+Keep secrets server-side.
+
+Provide:
+
+- README.md.
+- .env.example.
+- Database migrations.
+- Seed scripts.
+- Deployment documentation.
+- Architecture documentation.
+- Automated tests.
+
+Use a modular monolith initially. Avoid premature microservices.
+
+---
+
+# 04. PREMIUM BRAND DESIGN SYSTEM
+
+Create a distinctive premium design system.
+
+Brand colors:
+
+- Emerald: #164B43
+- Sage: #8EAEA0
+- Ivory: #F8F5ED
+- Champagne Gold: #D8B784
+- Soft Rose: #D8A59C
+- Ink: #222D2A
+
+Design direction:
+
+- Premium editorial aesthetic.
+- Modern Asian wellness identity.
+- Elegant typography.
+- Natural colors.
+- High-quality imagery.
+- Generous spacing.
+- Consistent visual hierarchy.
+- Minimal visual clutter.
+- No gradients in brand identity.
+- No excessive glassmorphism.
+- No excessive animations.
+- No generic template appearance.
+
+Create a temporary, scalable VIVORA wordmark and icon system pending final brand approval.
+
+Build reusable design tokens for:
+
+- Colors.
+- Typography.
+- Spacing.
+- Radius.
+- Shadows.
+- Motion.
+- Breakpoints.
+- Accessibility.
+- Component states.
+
+Support light and dark themes.
+
+Use appropriate fonts for Vietnamese, English, Chinese, Japanese, and Korean.
+
+Ensure Vietnamese diacritics and CJK characters render correctly.
+
+---
+
+# 05. MOBILE-FIRST EXPERIENCE
+
+Build responsive layouts for:
+
+- Mobile phones.
+- Tablets.
+- Laptops.
+- Desktop monitors.
+- Large dashboard screens.
+
+Consumer mobile navigation:
+
+1. Home.
+2. Explore.
+3. My Life.
+4. Bookings.
+5. Account.
+
+Business workspace navigation:
+
+- Overview.
+- Calendar.
+- Customers.
+- Operations.
+- Sales.
+- Marketing.
+- Reports.
+- Settings.
+
+Adapt navigation dynamically to permissions and available modules.
+
+Implement:
+
+- Responsive sidebar.
+- Mobile bottom navigation.
+- Global search.
+- Notification center.
+- Workspace switcher.
+- Language switcher.
+- Account menu.
+- Breadcrumbs.
+- Quick actions.
+- Loading skeletons.
+- Empty states.
+- Error states.
+- Confirmation dialogs.
+- Toast notifications.
+- Accessible forms.
+- Keyboard navigation.
+- Reduced-motion support.
+
+Target WCAG 2.2 AA accessibility.
+
+---
+
+# 06. FIVE NATIVE LANGUAGES
+
+Mandatory languages:
+
+1. Vietnamese – vi-VN.
+2. English – en.
+3. Simplified Chinese – zh-CN.
+4. Japanese – ja-JP.
+5. Korean – ko-KR.
+
+Vietnamese is the default language.
+
+Implement complete localization from the first development stage.
+
+Every user-facing element must follow the selected language:
+
+- Navigation.
+- Buttons.
+- Forms.
+- Validation.
+- Errors.
+- Notifications.
+- Dashboards.
+- Reports.
+- Booking.
+- Checkout.
+- Authentication.
+- Onboarding.
+- Membership.
+- Promotions.
+- Loyalty.
+- Master Data.
+- Demo content.
+- Emails.
+- SEO metadata.
+- Help center.
+- Privacy and legal pages.
+
+Do not mix languages within the same interface except for brand names, proper nouns, and necessary technical identifiers.
+
+Use natural, native-quality language rather than literal machine translation.
+
+Implement:
+
+- Translation dictionaries.
+- Translation key validation.
+- Locale-aware routing.
+- Persistent language preference.
+- Locale-aware date and number formatting.
+- Currency formatting based on transaction currency.
+- Multilingual search.
+- Localized database content.
+- SEO hreflang.
+- Translation completeness tests.
+
+Missing translation keys must be reported during development and must block production release for affected critical flows.
+
+Do not silently display English fallback text in a Vietnamese, Chinese, Japanese, or Korean production interface.
+
+Legal and clinical content requires qualified human review before production publication.
+
+---
+
+# 07. DEMO AND OFFICIAL ENVIRONMENTS
+
+Build two isolated deployment environments using the same codebase.
+
+## VIVORA DEMO
+
+Proposed deployment:
+
+- Vercel project: vivora-demo.
+- Temporary domain: vivora-demo.vercel.app.
+- Future domain: demo.vivora.asia.
+- Independent Supabase project.
+- Independent authentication.
+- Independent database.
+- Independent storage.
+- Synthetic data only.
+- Sandbox payment.
+- Restricted AI usage.
+- Disabled real outbound email and SMS.
+- Noindex SEO.
+- Demo reset capability.
+- Isolated demo sessions.
+
+## VIVORA OFFICIAL
+
+Proposed deployment:
+
+- Vercel project: vivora.
+- Temporary domain: vivora.vercel.app.
+- Future domain: vivora.asia.
+- Independent Supabase project.
+- Real registration.
+- Real organizations.
+- Real user accounts.
+- Real transactions when approved.
+- Production security policies.
+- Production monitoring.
+- Production backups.
+- No demo reset endpoints.
+- No demo accounts.
+- No synthetic records mixed into production.
+
+Use environment configuration to control behavior.
+
+Never rely exclusively on client-side environment checks.
+
+Production payment and regulated industry functionality must remain disabled until configuration, verification, testing, and compliance requirements are completed.
+
+Do not claim external services are configured or deployed without evidence.
+
+---
+
+# 08. IDENTITY AND AUTHENTICATION
+
+Implement:
+
+- Email registration.
+- Email/password login.
+- Email verification.
+- Password recovery.
+- Google OAuth integration readiness.
+- Phone OTP integration readiness.
+- Secure session management.
+- MFA for privileged users.
+- Device and session management.
+- Account deletion workflow.
+- Account data export.
+- User preferences.
+- Language preferences.
+- Notification preferences.
+- Consent management.
+- Organization invitations.
+- Role assignment.
+- Workspace switching.
+
+Create a guided onboarding flow.
+
+User onboarding options:
+
+- Personal customer.
+- Family caregiver.
+- Professional.
+- Business owner.
+- Employee.
+- Supplier.
+- Commercial partner.
+- Creator.
+- Training provider.
+
+Users must not be able to grant themselves privileged or verified professional roles.
+
+---
+
+# 09. ROLE AND PERMISSION ENGINE
+
+Support the following 36 business role profiles.
+
+## Consumer
+
+R01 Guest.
+
+R02 Individual Customer.
+
+R03 VIP Member.
+
+R04 Family Caregiver.
+
+R05 Corporate Customer.
+
+## Professional
+
+R06 Doctor.
+
+R07 Dentist.
+
+R08 Nurse.
+
+R09 Pharmacist.
+
+R10 Nutrition Professional.
+
+R11 Beauty Specialist.
+
+R12 Aesthetic Professional.
+
+R13 Hair Stylist.
+
+R14 Nail and Makeup Specialist.
+
+R15 Fitness Trainer.
+
+R16 Wellness Professional.
+
+## Business
+
+R17 Business Owner.
+
+R18 Executive Director.
+
+R19 Branch Manager.
+
+R20 Receptionist.
+
+R21 Cashier.
+
+R22 Sales Employee.
+
+R23 Marketing Employee.
+
+R24 Accountant.
+
+R25 HR Employee.
+
+R26 Inventory Manager.
+
+R27 Quality Manager.
+
+## Ecosystem Partner
+
+R28 Manufacturer.
+
+R29 Supplier.
+
+R30 Distributor.
+
+R31 Affiliate.
+
+R32 Creator/KOL/KOC.
+
+R33 Franchise Partner.
+
+R34 Training Partner.
+
+## Platform Administration
+
+R35 Platform Administrator.
+
+R36 Super Administrator.
+
+Treat these as configurable business personas.
+
+VIP status, professional credentials, and corporate customer status should be represented by appropriate attributes and verified records rather than automatically granting permissions.
+
+Implement:
+
+- RBAC.
+- Attribute-based access rules.
+- Organization-level permissions.
+- Branch-level permissions.
+- Record-level permissions.
+- Custom business roles.
+- Permission templates.
+- Approval limits.
+- Delegated access.
+- Temporary access.
+- Audit logs.
+- Separation of duties.
+
+Super administrators must not automatically have unrestricted access to sensitive health records.
+
+---
+
+# 10. MULTI-TENANT ORGANIZATION ENGINE
+
+Support:
+
+- Individual professionals.
+- Small businesses.
+- Independent stores.
+- Clinics.
+- Salons.
+- Spas.
+- Fitness centers.
+- Wellness centers.
+- Retailers.
+- Manufacturers.
+- Suppliers.
+- Multi-branch chains.
+- Franchise networks.
+- Corporate organizations.
+
+Organization management:
+
+- Organization profile.
+- Legal information.
+- Business registration.
+- Verification documents.
+- Industry classification.
+- Branches.
+- Departments.
+- Teams.
+- Employees.
+- Operating hours.
+- Holidays.
+- Resources.
+- Rooms.
+- Equipment.
+- Service areas.
+- Pricing policies.
+- Approval workflows.
+
+Implement strict tenant isolation.
+
+Every tenant-owned record must have an appropriate organization relationship.
+
+Create automated tests proving that users cannot access unauthorized tenant records.
+
+---
+
+# 11. INDUSTRY MASTER DATA
+
+Create an extensible industry taxonomy.
+
+Initial 36 industry groups:
+
+01. Spa.
+02. Skincare.
+03. Hair Salon.
+04. Barber.
+05. Nail.
+06. Lash and Brow.
+07. Makeup.
+08. Aesthetic Services.
+09. General Clinic.
+10. Dental.
+11. Dermatology.
+12. Eye Care.
+13. ENT.
+14. Diagnostic Laboratory.
+15. Pharmacy.
+16. Physiotherapy.
+17. Gym.
+18. Yoga.
+19. Pilates.
+20. Personal Training.
+21. Dance Fitness.
+22. Sports Recovery.
+23. Massage.
+24. Meditation.
+25. Sleep Wellness.
+26. Mental Wellness.
+27. Retreat.
+28. Wellness Tourism.
+29. Nutrition.
+30. Healthy Food.
+31. Supplements.
+32. Mother and Baby Care.
+33. Senior Care.
+34. Home Care.
+35. Cosmetics.
+36. Professional Equipment and Supplies.
+
+Each category must support:
+
+- Parent and child categories.
+- Multilingual names.
+- Multilingual descriptions.
+- Icons.
+- Images.
+- Service templates.
+- Product templates.
+- Required credentials.
+- Regulatory restrictions.
+- Verification rules.
+- Availability.
+- Geographic restrictions.
+- Feature flags.
+
+Activate beauty and non-medical wellness categories first.
+
+Regulated medical, pharmacy, and clinical functionality must remain restricted until appropriate compliance and operational requirements are satisfied.
+
+---
+
+# 12. MASTER DATA CENTER
+
+Implement centralized Master Data management.
+
+MD01 Countries, regions, and locations.
+
+MD02 Industries and categories.
+
+MD03 Organizations and branches.
+
+MD04 Professionals and credentials.
+
+MD05 Customers and accounts.
+
+MD06 Services and pricing.
+
+MD07 Treatment and service packages.
+
+MD08 Products and SKUs.
+
+MD09 Product ingredients.
+
+MD10 Brands and manufacturers.
+
+MD11 Suppliers.
+
+MD12 Equipment and consumables.
+
+MD13 Membership and vouchers.
+
+MD14 Appointments and schedules.
+
+MD15 Payment methods.
+
+MD16 Personal care programs.
+
+MD17 Articles and knowledge.
+
+MD18 Courses and competencies.
+
+MD19 Partners and commissions.
+
+MD20 Roles and permissions.
+
+MD21 Policies and consent.
+
+MD22 Quality standards.
+
+MD23 KPIs and trust indicators.
+
+MD24 Languages and translations.
+
+Add:
+
+MD25 Promotion types.
+
+MD26 Loyalty point rules.
+
+MD27 Membership tiers.
+
+MD28 Subscription plans.
+
+MD29 Campaign calendar.
+
+MD30 Community event types.
+
+Support:
+
+- CRUD operations.
+- Search.
+- Filtering.
+- Pagination.
+- Bulk import.
+- Bulk export.
+- Validation.
+- Versioning.
+- Active/inactive status.
+- Change history.
+- Duplicate detection.
+- Translation management.
+
+Use database-backed data rather than hardcoded arrays for production.
+
+---
+
+# 13. PUBLIC WEBSITE AND SUPER APP
+
+Implement functional public routes:
+
+- /
+- /explore
+- /beauty
+- /health
+- /wellness
+- /fitness
+- /nutrition
+- /dental
+- /experts
+- /services
+- /businesses
+- /shop
+- /deals
+- /membership
+- /pass
+- /community
+- /academy
+- /supply
+- /partners
+- /journal
+- /about
+- /help
+- /contact
+- /privacy
+- /terms
+
+Homepage sections:
+
+1. Premium hero.
+2. Intelligent search.
+3. Industry categories.
+4. Nearby services.
+5. Featured professionals.
+6. Verified businesses.
+7. Available appointments.
+8. Trending services.
+9. Featured products.
+10. Current promotions.
+11. Membership benefits.
+12. Personal care journeys.
+13. Educational content.
+14. Community events.
+15. Business onboarding.
+16. Partner opportunities.
+17. Trust and safety.
+18. Footer.
+
+Use real database queries in official mode.
+
+In demo mode, use clearly identified synthetic data.
+
+Do not display fabricated reviews, medical credentials, ratings, or business claims as real.
+
+---
+
+# 14. DISCOVERY AND SEARCH ENGINE
+
+Implement discovery by:
+
+- Service.
+- Industry.
+- Professional.
+- Organization.
+- Branch.
+- Product.
+- Location.
+- Price range.
+- Availability.
+- Verified credentials.
+- Language.
+- Accessibility.
+- Membership eligibility.
+- Promotion eligibility.
+
+Support:
+
+- Search suggestions.
+- Recent searches.
+- Favorites.
+- Sorting.
+- Filters.
+- Search history.
+- List view.
+- Map integration readiness.
+- Location permission.
+- Manual location selection.
+
+Map integration must fail gracefully when credentials are unavailable.
+
+Do not use fake map markers or misleading geographic coordinates.
+
+Ranking must be explainable.
+
+Sponsored placements must be clearly labeled.
+
+Medical service ranking must not prioritize payment or promotional value over appropriate safety and qualification requirements.
+
+---
+
+# 15. SMART BOOKING FOUNDATION
+
+Implement functional appointment booking for eligible beauty and wellness services.
+
+Booking flow:
+
+1. Select service.
+2. Select professional, date, and time.
+3. Review and confirm.
+
+Support:
+
+- Staff availability.
+- Business operating hours.
+- Service duration.
+- Preparation time.
+- Buffer time.
+- Rooms.
+- Equipment.
+- Capacity.
+- Time zones.
+- Appointment notes.
+- Rescheduling.
+- Cancellation.
+- Booking status.
+- Waiting list foundation.
+- Appointment history.
+- Reminders.
+- Booking confirmation.
+- Deposit configuration.
+
+Booking statuses:
+
+- Draft.
+- Pending.
+- Confirmed.
+- Checked In.
+- In Progress.
+- Completed.
+- Cancelled.
+- No Show.
+- Refunded.
+
+Prevent double booking through database-backed concurrency control.
+
+Validate all prices and booking eligibility server-side.
+
+Booking must work end-to-end in demo mode.
+
+---
+
+# 16. MY LIFE 360 FOUNDATION
+
+Create a personal workspace containing:
+
+- Personal profile.
+- Personal goals.
+- Care preferences.
+- Appointment history.
+- Product history.
+- Favorites.
+- Personal routines.
+- Wellness journal.
+- Care calendar.
+- Membership.
+- Rewards.
+- Spending overview.
+- Privacy center.
+
+Eight personal care dimensions:
+
+1. Health.
+2. Beauty.
+3. Nutrition.
+4. Physical activity.
+5. Sleep.
+6. Mental wellness.
+7. Family.
+8. Lifestyle.
+
+Implement a basic personal routine tracker and care journey.
+
+Allow users to create, update, complete, and archive routines.
+
+Do not create unsupported medical scores, diagnostic conclusions, or appearance rankings.
+
+Health-related data must be optional and separately protected.
+
+---
+
+# 17. FAMILY CARE FOUNDATION
+
+Support:
+
+- Family groups.
+- Authorized caregiver invitations.
+- Delegated booking.
+- Family appointment calendar.
+- Shared eligible benefits.
+- Individual privacy preferences.
+- Revocable consent.
+
+Do not assume family membership grants access to another person's sensitive information.
+
+Implement age-appropriate safeguards and guardian authorization where required.
+
+---
+
+# 18. BUSINESS OPERATING SYSTEM FOUNDATION
+
+Create a unified business workspace with navigation and functional foundational modules.
+
+Target architecture supports 48 business modules:
+
+## Management
+
+Dashboard, Executive Cockpit, KPI, OKR.
+
+## Customer
+
+CRM, Customer 360, Loyalty, Membership.
+
+## Service
+
+Booking, Calendar, Queue, Treatment.
+
+## Sales
+
+POS, Sales, E-commerce, Subscription.
+
+## Inventory
+
+Inventory, Batch, Expiry, Logistics.
+
+## Procurement
+
+Procurement, Supplier, RFQ, Purchase Order.
+
+## Human Resources
+
+HRM, Attendance, Shift, Payroll.
+
+## Finance
+
+Finance, Cashflow, Costing, Commission.
+
+## Marketing
+
+Campaign, Automation, Referral, Reputation.
+
+## Operations
+
+Equipment, Quality, Branch, Franchise.
+
+## Growth
+
+Partner, Academy, Recruitment, BI.
+
+## Technology
+
+AI Copilot, Integration, Workflow, Audit.
+
+For SMFP 01, prioritize functional implementation of:
+
+- Business dashboard.
+- Organization and branch management.
+- Employee management.
+- Service catalog.
+- Pricing.
+- Calendar.
+- Booking.
+- Customer CRM.
+- Customer history.
+- Basic sales records.
+- Promotion management.
+- Basic loyalty management.
+- Reports.
+- Settings.
+
+Advanced modules must be represented through a capability registry and feature flags.
+
+Do not expose empty menu items pretending to be completed modules.
+
+---
+
+# 19. CUSTOMER 360 AND CRM
+
+Implement:
+
+- Customer profiles.
+- Customer contact details.
+- Customer tags.
+- Appointment history.
+- Transaction history.
+- Favorite services.
+- Customer notes.
+- Consent status.
+- Communication preferences.
+- Membership.
+- Points.
+- Customer segments.
+- Follow-up tasks.
+
+Support customer search and filters.
+
+Sensitive clinical information must not be stored in general marketing CRM records.
+
+Restrict access to customer records by organization, assigned responsibility, and consent.
+
+---
+
+# 20. COMMERCE FOUNDATION
+
+Implement:
+
+- Product catalog.
+- Product categories.
+- Brands.
+- Product variants.
+- SKU.
+- Images.
+- Price.
+- Availability.
+- Inventory foundation.
+- Shopping cart.
+- Order creation.
+- Order history.
+- Checkout foundation.
+- Order status.
+- Cancellation foundation.
+
+Demo checkout must support simulated payments.
+
+Official checkout must not claim payment success without verified provider confirmation.
+
+Regulated products must be blocked until required verification and compliance controls are implemented.
+
+---
+
+# 21. PROMOTION ENGINE
+
+Build a configurable promotion rule engine supporting 40 campaign templates:
+
+P01 Welcome Offer.
+P02 First Booking.
+P03 First Order.
+P04 Birthday Gift.
+P05 Anniversary.
+P06 Flash Sale.
+P07 Happy Hour.
+P08 Last Minute.
+P09 Early Bird.
+P10 Weekend Special.
+P11 Seasonal Offer.
+P12 Mega Day.
+P13 Brand Day.
+P14 Member Day.
+P15 Buy More Save More.
+P16 Buy X Get Y.
+P17 Bundle Deal.
+P18 Service Package.
+P19 Cross-category Combo.
+P20 Family Package.
+P21 Couple Package.
+P22 Group Booking.
+P23 Corporate Benefits.
+P24 Student Benefits.
+P25 Senior Benefits.
+P26 Cashback Reward.
+P27 Double Points.
+P28 Triple Points.
+P29 Referral Reward.
+P30 Affiliate Offer.
+P31 Creator Code.
+P32 Gift Voucher.
+P33 Free Shipping.
+P34 Free Sample.
+P35 Loyalty Redemption.
+P36 Win-back Offer.
+P37 Renewal Offer.
+P38 Partner Privilege.
+P39 Local Discovery.
+P40 Community Reward.
+
+Promotion configuration:
+
+- Campaign name.
+- Localized content.
+- Promotion type.
+- Discount value.
+- Maximum discount.
+- Minimum transaction value.
+- Start and end date.
+- Applicable time windows.
+- Eligible services.
+- Eligible products.
+- Eligible branches.
+- Eligible customers.
+- Membership eligibility.
+- Usage limits.
+- Budget.
+- Funding source.
+- Combination rules.
+- Priority.
+- Approval status.
+- Regulatory restrictions.
+
+Implement a promotion preview calculator.
+
+For SMFP 01, fully implement and test:
+
+- Percentage discount.
+- Fixed amount discount.
+- First booking discount.
+- Voucher code.
+- Happy Hour.
+- Membership discount.
+- Points multiplier.
+
+Register remaining templates as inactive until their rule handlers and tests are implemented.
+
+Validate promotions server-side.
+
+Prevent duplicate redemption, negative totals, budget overruns, and unauthorized campaign changes.
+
+---
+
+# 22. VIVORA POINTS AND LOYALTY
+
+Create a transaction-based loyalty system.
+
+Default configurable policy:
+
+- Currency: VIVORA Points (VP).
+- Eligible spending: 1 VP per VND 10,000.
+- Illustrative redemption value: 100 VND per VP.
+- Registration verification: 50 VP.
+- Eligible profile completion: 100 VP.
+- Verified transaction review: 20 VP.
+- Qualified referral: 200 VP.
+
+These are configurable demonstration policies, not final commercial commitments.
+
+Implement:
+
+- Points account.
+- Append-only points ledger.
+- Earn transaction.
+- Pending points.
+- Available points.
+- Reserved points.
+- Redemption.
+- Reversal.
+- Expiration.
+- Manual adjustment with approval.
+- Campaign multiplier.
+- Points history.
+- Points balance reconciliation.
+
+Use database transactions and idempotency keys.
+
+Award transaction points only after eligible completion.
+
+Reverse points appropriately when transactions are refunded or cancelled.
+
+Do not reward disclosure of sensitive health information.
+
+Do not condition review rewards on positive ratings.
+
+Points must not be treated as withdrawable cash.
+
+---
+
+# 23. MEMBERSHIP AND PASS
+
+Implement six configurable membership tiers:
+
+- Classic.
+- Silver.
+- Gold.
+- Platinum.
+- Diamond.
+- Elite.
+
+Default illustrative annual eligible spending thresholds:
+
+Classic: default.
+
+Silver: VND 5,000,000.
+
+Gold: VND 15,000,000.
+
+Platinum: VND 30,000,000.
+
+Diamond: VND 60,000,000.
+
+Elite: VND 100,000,000.
+
+Default points multipliers:
+
+1x, 1.1x, 1.25x, 1.5x, 1.75x, 2x.
+
+Support:
+
+- Tier qualification.
+- Tier history.
+- Upgrade.
+- Downgrade.
+- Benefits.
+- Validity period.
+- Member-exclusive offers.
+- Birthday rewards.
+- Membership dashboard.
+
+Create subscription plan foundations for:
+
+- Life Pass.
+- Beauty Pass.
+- Fit Pass.
+- Wellness Pass.
+- Family Pass.
+- Signature Pass.
+
+Keep paid subscription plans disabled in official mode until billing and partner benefit agreements are validated.
+
+Do not provide clinical priority based on commercial membership status.
+
+---
+
+# 24. GROWTH AND PARTNER FOUNDATION
+
+Create extensible foundations for:
+
+G01 Promotion Engine.
+G02 Voucher Management.
+G03 Points Ledger.
+G04 Membership Management.
+G05 Pass and Subscription.
+G06 Gift Card.
+G07 Rewards Marketplace.
+G08 Cashback Rewards.
+G09 Referral Management.
+G10 Affiliate Management.
+G11 Creator Management.
+G12 Campaign Calendar.
+G13 Customer Segmentation.
+G14 Marketing Automation.
+G15 Corporate Benefits.
+G16 Partner Privileges.
+G17 Community and Events.
+G18 Social Impact Fund.
+G19 Promotion Fraud Detection.
+G20 Growth Analytics.
+
+Implement basic referral code generation and attribution for eligible non-medical transactions.
+
+Prevent self-referral, duplicate attribution, and referral abuse.
+
+Do not implement recruitment-based multi-level compensation.
+
+Do not activate medical referral commissions without appropriate legal review.
+
+---
+
+# 25. TRUST AND VERIFICATION CENTER
+
+Create verification workflows for:
+
+- Organizations.
+- Branches.
+- Professionals.
+- Business registrations.
+- Professional credentials.
+- Products.
+- Suppliers.
+- Customer reviews.
+
+Verification statuses:
+
+- Unverified.
+- Submitted.
+- Under Review.
+- Verified.
+- Rejected.
+- Expired.
+- Suspended.
+
+Implement:
+
+- Document submission.
+- Reviewer assignment.
+- Review notes.
+- Approval history.
+- Expiration dates.
+- Renewal reminders.
+- Complaint submission.
+- Report abuse.
+- Moderation.
+- Verified transaction reviews.
+
+Create a configurable Trust Index foundation.
+
+Legal eligibility is mandatory and cannot be replaced by a numerical trust score.
+
+Do not allow businesses to purchase verification scores.
+
+Clearly distinguish verified facts, customer opinions, and sponsored content.
+
+---
+
+# 26. AI FOUNDATION
+
+Create an AI service abstraction supporting configurable providers.
+
+Prepare for:
+
+- AI Concierge.
+- AI Search.
+- AI Receptionist.
+- AI Customer Assistant.
+- AI Business Copilot.
+- AI Marketing Assistant.
+- AI Inventory Assistant.
+- AI Executive Assistant.
+- AI Product Information Assistant.
+- AI Routine Assistant.
+
+For SMFP 01, implement an AI Concierge interface with safe service discovery and platform navigation.
+
+When an AI provider is not configured, use clearly labeled non-AI guided assistance.
+
+Do not pretend to generate AI results.
+
+AI requirements:
+
+- Respond in the selected language.
+- Respect privacy.
+- Minimize data sent to providers.
+- Apply rate limits.
+- Record operational errors.
+- Protect against prompt injection.
+- Require authorization for sensitive actions.
+- Require confirmation for consequential transactions.
+- Do not diagnose diseases.
+- Do not prescribe medications.
+- Do not invent professional credentials.
+- Do not fabricate medical analysis.
+- Do not claim to replace licensed professionals.
+
+Prepare safe escalation guidance for health-related emergencies.
+
+---
+
+# 27. SIGNATURE FEATURE REGISTRY
+
+Prepare modular capability definitions for:
+
+V01 VIVORA Life 360.
+V02 VIVORA Passport.
+V03 VIVORA Mirror.
+V04 VIVORA Skin Insight.
+V05 VIVORA Journey.
+V06 VIVORA Match.
+V07 VIVORA Now.
+V08 VIVORA Family.
+V09 VIVORA Pass.
+V10 VIVORA Trust.
+V11 VIVORA Ingredient.
+V12 VIVORA Budget.
+V13 VIVORA Routine.
+V14 VIVORA Concierge.
+V15 VIVORA Gift.
+V16 VIVORA Rewards.
+V17 VIVORA Expert.
+V18 VIVORA Revenue.
+V19 VIVORA Reception.
+V20 VIVORA Insight.
+
+Each capability must have:
+
+- Feature identifier.
+- Translation keys.
+- Permission requirements.
+- Environment availability.
+- Implementation status.
+- Dependencies.
+- Acceptance criteria.
+- Feature flag.
+
+Activate only implemented and tested functionality.
+
+---
+
+# 28. DATABASE ARCHITECTURE
+
+Design normalized PostgreSQL schemas with appropriate indexes and constraints.
+
+Core tables should include:
+
+profiles, organizations, organization_members, branches, roles, permissions, role_permissions, user_role_assignments, professional_profiles, professional_credentials, industries, categories, services, service_translations, service_prices, resources, staff_schedules, availability_rules, appointments, appointment_resources, customers, customer_consents, customer_notes, products, product_variants, inventory_items, orders, order_items, payments, refunds, promotions, promotion_rules, promotion_redemptions, loyalty_accounts, loyalty_transactions, membership_tiers, user_memberships, subscription_plans, subscriptions, referrals, affiliates, commissions, reviews, verification_requests, care_profiles, care_routines, care_journeys, family_groups, family_permissions, notifications, articles, translations, feature_flags, audit_logs, system_settings.
+
+Add supporting tables as required.
+
+Implement:
+
+- UUID primary keys.
+- Foreign keys.
+- Unique constraints.
+- Check constraints.
+- Transactional operations.
+- Idempotency.
+- Appropriate indexes.
+- Created and updated timestamps.
+- Audit trails.
+- Soft deletion where appropriate.
+- Data retention rules.
+- Migration versioning.
+
+Separate sensitive care records from general commercial and marketing data.
+
+Use integer minor units or appropriate fixed-precision numeric types for money.
+
+Never use floating-point arithmetic for financial calculations.
+
+---
+
+# 29. DEMO EXPERIENCE CENTER
+
+Create a dedicated demo onboarding screen.
+
+Allow users to experience:
+
+- Consumer.
+- Professional.
+- Business Owner.
+- Branch Manager.
+- Receptionist.
+- Marketing Employee.
+- Supplier.
+- Affiliate.
+- Platform Administrator with restricted demo permissions.
+
+Implement secure demo session provisioning.
+
+Never expose shared administrator passwords.
+
+Use isolated demo workspaces or session-specific data.
+
+Provide reset capability with expiration and rate limits.
+
+Generate deterministic synthetic seed data.
+
+Target scalable demo dataset:
+
+- 120 businesses.
+- 200 branches.
+- 500 professionals.
+- 2,000 synthetic customers.
+- 1,500 services.
+- 2,000 products.
+- 100 suppliers.
+- 10,000 appointments.
+- 5,000 orders.
+- 100 care programs.
+- 200 articles.
+- 50 courses.
+- 30 campaigns.
+- 20 membership offers.
+- 12 months of synthetic reporting data.
+
+Use a smaller default seed for initial development and a configurable full seed for demonstrations and load testing.
+
+Do not use real patient records, real personal information, or misleading professional credentials.
+
+All demo content must be clearly identified as synthetic.
+
+---
+
+# 30. PLATFORM ADMIN CENTER
+
+Implement administrative workspaces for:
+
+- Platform overview.
+- User management.
+- Organization management.
+- Verification queue.
+- Professional management.
+- Industry management.
+- Master Data.
+- Service moderation.
+- Product moderation.
+- Promotion management.
+- Loyalty configuration.
+- Membership configuration.
+- Translation management.
+- Content management.
+- Feature flags.
+- Complaints.
+- Audit logs.
+- System health.
+- Environment information.
+- Integration settings.
+
+Require appropriate permissions for every action.
+
+Privileged operations must be audited.
+
+Do not expose production secrets through the admin interface.
+
+---
+
+# 31. SECURITY, PRIVACY AND COMPLIANCE
+
+Implement security by design.
+
+Mandatory controls:
+
+- Row Level Security.
+- Server-side authorization.
+- Tenant isolation.
+- Input validation.
+- Secure session handling.
+- MFA readiness.
+- Rate limiting.
+- CSRF protection where applicable.
+- XSS prevention.
+- Secure headers.
+- Restricted file uploads.
+- Signed storage URLs.
+- File type and size validation.
+- Audit logging.
+- Secret management.
+- Data minimization.
+- Consent tracking.
+- Retention policies.
+- Account deletion workflows.
+- Data export workflows.
+- Backup and recovery documentation.
+
+Health information must be treated as sensitive.
+
+Never use clinical records for advertising segmentation.
+
+Never sell personal health information.
+
+Implement a privacy center where users can manage consent and data access.
+
+Prepare compliance documentation for Vietnam and future operating jurisdictions.
+
+Do not claim legal or regulatory compliance without qualified review.
+
+---
+
+# 32. PAYMENT FOUNDATION
+
+Prepare payment integration interfaces for:
+
+- PayOS.
+- Bank transfer.
+- QR payment.
+- Cash at eligible business locations.
+- Additional providers through adapters.
+
+Support:
+
+- Payment intent.
+- Payment status.
+- Provider reference.
+- Verified webhook.
+- Idempotent webhook processing.
+- Refund records.
+- Reconciliation.
+- Deposit.
+- Outstanding balance.
+
+Demo payments must be simulated or sandbox-only.
+
+Official payment functionality must remain disabled until credentials and webhook verification are tested.
+
+Never trust client-side payment success.
+
+Never store card credentials.
+
+---
+
+# 33. ECOSYSTEM INTEGRATION
+
+Prepare secure API adapters for future integration with:
+
+- NEXO ERP.
+- NEXO One.
+- BIZBOX.
+- VietSource.
+- SOCIVI.
+- ViecAI.
+- Học Hành.
+- NTrip.
+- VinaOffice.
+- Vista24.
+- ROAR Coffee.
+
+Potential integration capabilities:
+
+- ERP and finance.
+- Supplier sourcing.
+- Product procurement.
+- Social marketing.
+- Recruitment.
+- Professional education.
+- Wellness tourism.
+- Corporate productivity.
+- Educational content.
+- Lifestyle commerce.
+
+VIVORA must operate independently even when integrations are unavailable.
+
+Do not assume external APIs exist.
+
+Document required contracts, authentication, data mapping, and consent requirements.
+
+Do not transfer health information to ecosystem partners by default.
+
+---
+
+# 34. PWA, SEO AND PERFORMANCE
+
+Implement:
+
+- Web app manifest.
+- Installable PWA foundation.
+- Responsive icons.
+- Offline fallback page.
+- Network error handling.
+- Route-level loading.
+- Lazy loading.
+- Image optimization.
+- Code splitting.
+- Pagination.
+- Efficient database queries.
+- Public page metadata.
+- Canonical URLs.
+- Sitemap.
+- Robots configuration.
+- Structured data where appropriate.
+- Multilingual SEO.
+
+Do not cache sensitive health records, authentication responses, or private financial data in service workers.
+
+Performance targets:
+
+- LCP p75: 2.5 seconds or less.
+- INP p75: 200 milliseconds or less.
+- CLS p75: 0.1 or less.
+- Accessible interaction on mobile.
+- Efficient low-bandwidth experience.
+
+Measure performance instead of claiming target achievement without testing.
+
+---
+
+# 35. TESTING AND QUALITY GATES
+
+Create automated tests for:
+
+- Registration.
+- Login.
+- Logout.
+- Password recovery.
+- Role assignment.
+- Workspace switching.
+- Tenant isolation.
+- Permission enforcement.
+- Five-language switching.
+- Translation completeness.
+- Service search.
+- Booking.
+- Double-booking prevention.
+- Cancellation.
+- CRM.
+- Product catalog.
+- Shopping cart.
+- Demo checkout.
+- Promotion eligibility.
+- Promotion stacking.
+- Points accrual.
+- Points reversal.
+- Points redemption.
+- Membership qualification.
+- Demo session isolation.
+- Demo reset.
+- Official demo-endpoint blocking.
+- Payment webhook validation.
+- Privacy consent.
+- Restricted industry activation.
+- Admin authorization.
+
+Run:
+
+- Type checking.
+- Lint.
+- Unit tests.
+- Integration tests.
+- End-to-end tests.
+- Production build.
+- Security checks.
+- Responsive checks.
+- Accessibility checks.
+
+Fix detected critical errors.
+
+Do not suppress errors merely to make the build pass.
+
+---
+
+# 36. VERCEL DEPLOYMENT
+
+Prepare two Vercel projects connected to the same repository.
+
+Recommended branch strategy:
+
+- main: approved official releases.
+- develop: demo and integration testing.
+- feature branches: individual improvements.
+
+Provide environment-specific variables.
+
+Required configuration examples:
+
+APP_MODE
+
+NEXT_PUBLIC_APP_URL
+
+NEXT_PUBLIC_DEFAULT_LOCALE
+
+NEXT_PUBLIC_SUPPORTED_LOCALES
+
+NEXT_PUBLIC_SUPABASE_URL
+
+NEXT_PUBLIC_SUPABASE_ANON_KEY
+
+SUPABASE_SERVICE_ROLE_KEY
+
+DEMO_LOGIN_ENABLED
+
+DEMO_RESET_ENABLED
+
+PAYMENT_MODE
+
+OUTBOUND_NOTIFICATION_MODE
+
+AI_PROVIDER
+
+AI_API_KEY
+
+MAP_PROVIDER
+
+MAP_API_KEY
+
+SENTRY_DSN
+
+Do not expose private credentials to the browser.
+
+Create environment validation.
+
+Production must reject unsafe demo configuration.
+
+Prepare deployment instructions for:
+
+1. GitHub repository creation.
+2. Supabase Demo project.
+3. Supabase Official project.
+4. Database migrations.
+5. Demo seed generation.
+6. Vercel Demo project.
+7. Vercel Official project.
+8. Environment variables.
+9. Authentication redirect URLs.
+10. Deployment verification.
+11. Custom domains.
+12. Rollback procedure.
+
+If external credentials or deployment access are unavailable, complete the local implementation and provide exact setup instructions.
+
+Never report a successful deployment without a verified deployment result.
+
+---
+
+# 37. DOCUMENTATION AND PROJECT CONTROL
+
+Create:
+
+README.md
+
+docs/PRODUCT_VISION.md
+
+docs/ARCHITECTURE.md
+
+docs/DATABASE_SCHEMA.md
+
+docs/ROLE_PERMISSION_MATRIX.md
+
+docs/MASTER_DATA.md
+
+docs/LOCALIZATION.md
+
+docs/DEMO_GUIDE.md
+
+docs/PRODUCTION_SETUP.md
+
+docs/SECURITY.md
+
+docs/PRIVACY.md
+
+docs/PROMOTION_ENGINE.md
+
+docs/LOYALTY_ENGINE.md
+
+docs/API_INTEGRATION.md
+
+docs/TEST_REPORT.md
+
+docs/FEATURE_REGISTRY.md
+
+docs/CHANGELOG.md
+
+docs/ROADMAP.md
+
+docs/KNOWN_ISSUES.md
+
+Maintain accurate feature statuses:
+
+- Not Started.
+- In Progress.
+- Implemented.
+- Tested.
+- Blocked.
+- Ready for Release.
+
+Do not mark placeholder features as implemented.
+
+---
+
+# 38. IMPLEMENTATION EXECUTION ORDER
+
+Execute in the following order:
+
+Phase A:
+Architecture, repository structure, design system, localization.
+
+Phase B:
+Database, authentication, identity, permissions, tenant isolation.
+
+Phase C:
+Public website, discovery, onboarding, workspace navigation.
+
+Phase D:
+Organization management, services, professionals, scheduling, booking.
+
+Phase E:
+CRM, My Life 360, personal routines, commerce foundation.
+
+Phase F:
+Promotion engine, points ledger, membership foundation.
+
+Phase G:
+Demo experience, synthetic data, admin center.
+
+Phase H:
+Security, testing, performance, deployment readiness.
+
+Continue through all phases that can be implemented within the available environment.
+
+Prioritize functional end-to-end journeys over superficial feature breadth.
+
+If the execution environment cannot complete the entire scope, preserve working code, document unfinished items, and identify the next implementation step.
+
+---
+
+# 39. ACCEPTANCE CRITERIA
+
+SMFP 01 is considered complete only when:
+
+1. One unified application architecture exists.
+2. The design system is consistent.
+3. Five languages work across implemented critical flows.
+4. Users can register and authenticate.
+5. Users can switch authorized workspaces.
+6. Organizations and branches can be managed.
+7. Services and professionals can be managed.
+8. Customers can search and book eligible services.
+9. Businesses can manage appointments.
+10. CRM works with persisted records.
+11. My Life 360 foundation works.
+12. Products and cart functionality work.
+13. Demo checkout works.
+14. Core promotion rules work.
+15. Points ledger works.
+16. Membership qualification works.
+17. Demo sessions are isolated.
+18. Official mode blocks demo-only capabilities.
+19. Tenant isolation tests pass.
+20. Production build succeeds.
+21. Deployment instructions are complete.
+22. Unimplemented capabilities are clearly identified.
+23. Critical security failures are resolved.
+24. Regulated features remain gated.
+25. No false production-readiness claims are made.
+
+---
+
+# 40. FINAL EXECUTION REPORT
+
+At the end of implementation, provide a concise but complete report containing:
+
+A. Architecture implemented.
+
+B. Functional modules completed.
+
+C. Database tables and migrations.
+
+D. Supported user roles.
+
+E. Localization coverage by language.
+
+F. Demo environment status.
+
+G. Official environment status.
+
+H. Test results.
+
+I. Security verification.
+
+J. Deployment status and verified URLs, if available.
+
+K. Required external configuration.
+
+L. Known issues and blockers.
+
+M. Incomplete features.
+
+N. Recommended priorities for SUPER MEGA FULL PROMPT 02.
+
+O. GitHub commit information, if available.
+
+Do not provide fabricated completion percentages.
+
+Use measured results and actual implementation evidence.
+
+START IMPLEMENTATION NOW.
+
+Build VIVORA as a premium, unified, functional, scalable Health, Beauty & Wellness Super App.
+
+ONE VIVORA.
+ONE ACCOUNT.
+FIVE LANGUAGES.
+TWO ISOLATED ENVIRONMENTS.
+ONE CONNECTED ECOSYSTEM.
