@@ -98,7 +98,9 @@ const AppShell: React.FC = () => {
   return (
     <div className="min-h-screen flex flex-col bg-[#F8F5ED] text-[#222D2A] dark:bg-[#111715] dark:text-[#EDEAE2]">
       <Header />
-      <main className="flex-1">{content}</main>
+      <main key={`${activeWorkspace}:${consumerView}`} className="flex-1 vivora-enter">
+        {content}
+      </main>
       <Footer />
       <MobileBottomNav />
       <BookingModal />

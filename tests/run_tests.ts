@@ -54,6 +54,7 @@ import {
   signPayosData,
   verifyPayosSignature,
 } from '../server/v5Routes.ts';
+import { AUTH_ONE_TAP_STRINGS } from '../src/i18n/authOneTap.ts';
 import { V5_STRINGS } from '../src/i18n/v5Strings.ts';
 import {
   ADMIN_GEO_VERSION,
@@ -669,6 +670,14 @@ test('V5_STRINGS has identical key parity across all 5 supported languages', () 
   for (const locale of ['en', 'zh-CN', 'ja-JP', 'ko-KR'] as const) {
     const keys = collectKeys(V5_STRINGS[locale] as unknown as Record<string, unknown>);
     assert.deepEqual(keys, baseKeys, `V5_STRINGS key mismatch in locale ${locale}`);
+  }
+});
+
+test('AUTH_ONE_TAP_STRINGS has identical key parity across all 5 supported languages', () => {
+  const baseKeys = collectKeys(AUTH_ONE_TAP_STRINGS['vi-VN'] as unknown as Record<string, unknown>);
+  for (const locale of ['en', 'zh-CN', 'ja-JP', 'ko-KR'] as const) {
+    const keys = collectKeys(AUTH_ONE_TAP_STRINGS[locale] as unknown as Record<string, unknown>);
+    assert.deepEqual(keys, baseKeys, `AUTH_ONE_TAP_STRINGS key mismatch in locale ${locale}`);
   }
 });
 

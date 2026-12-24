@@ -128,6 +128,88 @@ body {
   border-radius: 3px;
 }
 
+/* Crisp flat-luxury motion & tactile feedback (V6 Dynamic UX) */
+@keyframes vivora-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes vivora-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes vivora-drawer-in {
+  from {
+    opacity: 0.4;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes vivora-pulse-soft {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.25);
+    opacity: 0.65;
+  }
+}
+
+.vivora-enter {
+  animation: vivora-fade-up 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vivora-modal {
+  animation: vivora-modal-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vivora-drawer {
+  animation: vivora-drawer-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vivora-card-lift {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, background-color 180ms ease, box-shadow 200ms ease;
+}
+
+.vivora-card-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px -14px rgba(22, 75, 67, 0.28);
+}
+
+.vivora-card-lift:active {
+  transform: translateY(0) scale(0.988);
+}
+
+.vivora-btn-press {
+  transition: transform 140ms ease, background-color 180ms ease, color 180ms ease, border-color 180ms ease, opacity 180ms ease;
+}
+
+.vivora-btn-press:active {
+  transform: scale(0.975);
+}
+
+.vivora-live-dot {
+  animation: vivora-pulse-soft 2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

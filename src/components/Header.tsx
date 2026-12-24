@@ -116,9 +116,10 @@ export const Header: React.FC = () => {
                   setAuthOpen(true);
                 }
               }}
-              className="px-3.5 py-1.5 text-xs font-semibold rounded-md bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] hover:bg-[#103A34] dark:hover:bg-[#A5C2B5] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="vivora-btn-press inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-md bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] hover:bg-[#103A34] dark:hover:bg-[#A5C2B5] whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {user ? user.fullName : t.nav.signIn}
+              <span className="w-1.5 h-1.5 rounded-full bg-[#D8B784] dark:bg-[#164B43] vivora-live-dot" />
+              <span>{user ? user.fullName : t.nav.signIn}</span>
             </button>
           </div>
         </div>

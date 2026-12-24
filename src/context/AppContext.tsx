@@ -79,6 +79,8 @@ interface AppContextValue {
     fullName: string;
     persona: string;
   }) => Promise<void>;
+  googleClientId: string | null;
+  loginWithGoogle: (idToken: string, persona?: string) => Promise<void>;
   logout: () => Promise<void>;
   cart: CartLine[];
   addToCart: (product: ProductItem) => void;
@@ -200,6 +202,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [demoWorkspaceId, setDemoWorkspaceId] = useState<string | null>(null);
 
   const [publicData, setPublicData] = useState<PublicBootstrap | null>(null);
+  const [googleClientId, setGoogleClientId] = useState<string | null>(() => {
+    const envId = (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_GOOGLE_CLIENT_ID;
+    return envId?.trim() || null;
+  });
   const [loadingBootstrap, setLoadingBootstrap] = useState(true);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [bookingService, setBookingService] = useState<ServiceItem | null>(null);
@@ -481,6 +487,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [apiFetch, applySessionPayload, locale, pushToast]
   );
 
+  useEffect(() => {
+    fetch('/api/auth/providers')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { googleClientId?: string | null } | null) => {
+        if (data?.googleClientId) setGoogleClientId(data.googleClientId);
+      })
+      .catch(() => {});
+  }, []);
+
+  const loginWithGoogle = useCallback(
+    async (idToken: string, persona = 'customer') => {
+      const data = await apiFetch<{
+        token: string;
+        user: UserProfile;
+        roles: string[];
+        permissions: string[];
+        workspaces: WorkspaceType[];
+      }>('/api/auth/google', {
+        method: 'POST',
+        body: JSON.stringify({ idToken, persona, locale }),
+      });
+      applySessionPayload(data);
+      setAuthOpen(false);
+      setActiveWorkspace('consumer');
+      pushToast(`${data.user.fullName} · Google`, 'success');
+    },
+    [apiFetch, applySessionPayload, locale, pushToast, setActiveWorkspace]
+  );
+
   const logout = useCallback(async () => {
     try {
       await apiFetch('/api/auth/logout', { method: 'POST' });
@@ -551,6 +586,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     resetDemoSession,
     loginWithEmail,
     registerAccount,
+    googleClientId,
+    loginWithGoogle,
     logout,
     cart,
     addToCart,

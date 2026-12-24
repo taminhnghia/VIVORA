@@ -1,6 +1,7 @@
-import { AlertTriangle, Minus, Plus, Send, Trash2, X } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import { AlertTriangle, Briefcase, Minus, Package, Plus, Send, ShieldCheck, Sparkles, Trash2, User, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext.tsx';
+import { AUTH_ONE_TAP_STRINGS } from '../i18n/authOneTap.ts';
 import { formatDate, formatVnd } from '../i18n/index.ts';
 import type { Appointment, OrderRecord } from '../shared/types.ts';
 
@@ -239,7 +240,7 @@ export const BookingModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4">
-      <div className="w-full max-w-lg bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 rounded-xl overflow-hidden max-h-[90vh] flex flex-col">
+      <div className="vivora-modal w-full max-w-lg bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 rounded-xl overflow-hidden max-h-[90vh] flex flex-col">
         <div className="px-6 py-4 border-b border-[#222D2A]/10 dark:border-[#EDEAE2]/10 flex items-center justify-between">
           <div>
             <h2 className="font-display text-2xl font-semibold text-[#222D2A] dark:text-[#EDEAE2]">
@@ -479,7 +480,7 @@ export const CartDrawer: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/45 flex justify-end">
-      <div className="w-full max-w-md bg-[#FFFFFF] dark:bg-[#18201E] h-full flex flex-col border-l border-[#222D2A]/15 dark:border-[#EDEAE2]/15">
+      <div className="vivora-drawer w-full max-w-md bg-[#FFFFFF] dark:bg-[#18201E] h-full flex flex-col border-l border-[#222D2A]/15 dark:border-[#EDEAE2]/15">
         <div className="px-6 py-4 border-b border-[#222D2A]/10 dark:border-[#EDEAE2]/10 flex items-center justify-between">
           <h2 className="font-display text-2xl font-semibold text-[#222D2A] dark:text-[#EDEAE2]">
             {t.commerce.cartTitle}
@@ -576,15 +577,98 @@ export const CartDrawer: React.FC = () => {
   );
 };
 
-// --- Unified Auth Modal ---
+// --- Unified Auth Modal (1-Tap Google ID + Role Onboarding) ---
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        id?: {
+          initialize: (cfg: {
+            client_id: string;
+            callback: (resp: { credential?: string }) => void;
+            auto_select?: boolean;
+          }) => void;
+          renderButton: (el: HTMLElement, opts: Record<string, unknown>) => void;
+        };
+      };
+    };
+  }
+}
+
 export const AuthModal: React.FC = () => {
-  const { t, authOpen, setAuthOpen, loginWithEmail, registerAccount, setActiveWorkspace, publicData, pushToast } = useApp();
+  const {
+    locale,
+    t,
+    authOpen,
+    setAuthOpen,
+    loginWithEmail,
+    registerAccount,
+    loginWithGoogle,
+    googleClientId,
+    enterDemoPersona,
+    setActiveWorkspace,
+    publicData,
+    pushToast,
+  } = useApp();
+  const s = AUTH_ONE_TAP_STRINGS[locale];
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [persona, setPersona] = useState('customer');
   const [loading, setLoading] = useState(false);
+  const [showEmailForm, setShowEmailForm] = useState(false);
+  const googleBtnRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!authOpen || !googleClientId || !googleBtnRef.current) return;
+    let cancelled = false;
+    const renderGoogleBtn = () => {
+      if (cancelled || !googleBtnRef.current || !window.google?.accounts?.id) return;
+      googleBtnRef.current.innerHTML = '';
+      window.google.accounts.id.initialize({
+        client_id: googleClientId,
+        callback: (resp) => {
+          if (!resp.credential) return;
+          setLoading(true);
+          loginWithGoogle(resp.credential, persona)
+            .catch(() => pushToast(t.common.error, 'error'))
+            .finally(() => setLoading(false));
+        },
+      });
+      window.google.accounts.id.renderButton(googleBtnRef.current, {
+        theme: 'outline',
+        size: 'large',
+        width: 360,
+        text: 'continue_with',
+        shape: 'rectangular',
+      });
+    };
+
+    if (window.google?.accounts?.id) {
+      renderGoogleBtn();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const existing = document.querySelector<HTMLScriptElement>('script[src="https://accounts.google.com/gsi/client"]');
+    if (existing) {
+      existing.addEventListener('load', renderGoogleBtn, { once: true });
+      return () => {
+        cancelled = true;
+      };
+    }
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = renderGoogleBtn;
+    document.head.appendChild(script);
+    return () => {
+      cancelled = true;
+    };
+  }, [authOpen, googleClientId, loginWithGoogle, persona, pushToast, t.common.error]);
 
   if (!authOpen) return null;
 
@@ -604,93 +688,206 @@ export const AuthModal: React.FC = () => {
     }
   };
 
+  const quickRoles = [
+    { id: 'consumer', onboarding: 'customer', icon: User, ...s.roles.consumer },
+    { id: 'business_owner', onboarding: 'business_owner', icon: Briefcase, ...s.roles.business_owner },
+    { id: 'professional', onboarding: 'professional', icon: Sparkles, ...s.roles.professional },
+    { id: 'supplier', onboarding: 'supplier', icon: Package, ...s.roles.supplier },
+    ...(publicData?.demoLoginEnabled
+      ? [{ id: 'platform_admin', onboarding: 'customer', icon: ShieldCheck, ...s.roles.platform_admin }]
+      : []),
+  ];
+
+  const handleOneTapRole = async (roleId: string, onboarding: string) => {
+    setPersona(onboarding);
+    if (publicData?.demoLoginEnabled) {
+      setLoading(true);
+      try {
+        await enterDemoPersona(roleId);
+        setAuthOpen(false);
+      } catch {
+        pushToast(t.common.error, 'error');
+      } finally {
+        setLoading(false);
+      }
+    } else {
+      setMode('register');
+      setShowEmailForm(true);
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 rounded-xl p-6 space-y-5">
-        <div className="flex items-start justify-between">
-          <h2 className="font-display text-2xl font-semibold text-[#222D2A] dark:text-[#EDEAE2]">
-            {mode === 'login' ? t.auth.signInTitle : t.auth.registerTitle}
-          </h2>
-          <button onClick={() => setAuthOpen(false)} aria-label={t.common.close} className="p-1 cursor-pointer">
-            <X className="w-5 h-5" />
+    <div
+      className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setAuthOpen(false);
+      }}
+    >
+      <div className="vivora-modal w-full max-w-md max-h-[92vh] overflow-y-auto bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 rounded-xl p-5 space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#164B43] dark:text-[#8EAEA0]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#164B43] dark:bg-[#8EAEA0] vivora-live-dot" />
+              <span>{s.badge}</span>
+            </div>
+            <h2 className="font-display text-2xl font-semibold leading-tight text-[#222D2A] dark:text-[#EDEAE2]">
+              {s.title}
+            </h2>
+            <p className="text-xs text-[#53615D] dark:text-[#B5C1BC]">{s.subtitle}</p>
+          </div>
+          <button
+            onClick={() => setAuthOpen(false)}
+            aria-label={t.common.close}
+            className="p-1.5 rounded-md hover:bg-[#EFEBE1] dark:hover:bg-[#202A27] cursor-pointer vivora-btn-press"
+          >
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex gap-1 p-1 bg-[#EFEBE1] dark:bg-[#202A27] rounded-lg text-xs">
-          <button
-            onClick={() => setMode('login')}
-            className={`flex-1 py-2 rounded-md font-medium cursor-pointer ${mode === 'login' ? 'bg-white dark:bg-[#18201E]' : ''}`}
-          >
-            {t.auth.signInBtn}
-          </button>
-          <button
-            onClick={() => setMode('register')}
-            className={`flex-1 py-2 rounded-md font-medium cursor-pointer ${mode === 'register' ? 'bg-white dark:bg-[#18201E]' : ''}`}
-          >
-            {t.auth.registerBtn}
-          </button>
+        {/* Official Google Identity Services Button (active when GOOGLE_CLIENT_ID configured) */}
+        {googleClientId ? (
+          <div className="space-y-1.5">
+            <div ref={googleBtnRef} className="flex justify-center min-h-[42px]" />
+            <p className="text-[11px] text-center text-[#53615D] dark:text-[#B5C1BC]">{s.googleReadyNote}</p>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-[#EFEBE1] dark:bg-[#202A27] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10">
+            <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
+              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" />
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z" />
+              <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z" />
+              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z" />
+            </svg>
+            <p className="text-[11px] leading-snug text-[#53615D] dark:text-[#B5C1BC]">{s.googlePendingNote}</p>
+          </div>
+        )}
+
+        {/* 1-Tap Role Cards */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-[11px] font-semibold text-[#53615D] dark:text-[#B5C1BC]">
+            <span>{s.rolesTitle}</span>
+            {publicData?.demoLoginEnabled && (
+              <span className="text-[#9E7C48] dark:text-[#D8B784]">{s.demoTag}</span>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {quickRoles.map((r) => {
+              const Icon = r.icon;
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => handleOneTapRole(r.id, r.onboarding)}
+                  className={`vivora-card-lift text-left p-2.5 rounded-lg border border-[#222D2A]/12 dark:border-[#EDEAE2]/12 hover:border-[#164B43] dark:hover:border-[#8EAEA0] bg-[#F8F5ED]/60 dark:bg-[#111715]/60 cursor-pointer flex items-start gap-2.5 ${
+                    r.id === 'platform_admin' ? 'col-span-2' : ''
+                  }`}
+                >
+                  <div className="w-7 h-7 rounded-md bg-[#E5ECE9] dark:bg-[#202A27] text-[#164B43] dark:text-[#8EAEA0] flex items-center justify-center shrink-0">
+                    <Icon className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[#222D2A] dark:text-[#EDEAE2] truncate">{r.label}</p>
+                    <p className="text-[10.5px] text-[#53615D] dark:text-[#B5C1BC] leading-tight line-clamp-1">{r.desc}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3">
-          {mode === 'register' && (
-            <input
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder={t.auth.fullName}
-              required
-              className="w-full px-3 py-2.5 text-sm rounded-lg border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-transparent"
-            />
-          )}
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder={t.auth.email}
-            required
-            className="w-full px-3 py-2.5 text-sm rounded-lg border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-transparent"
-          />
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder={t.auth.password}
-            minLength={8}
-            required
-            className="w-full px-3 py-2.5 text-sm rounded-lg border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-transparent"
-          />
-          {mode === 'register' && (
-            <select
-              value={persona}
-              onChange={(e) => setPersona(e.target.value)}
-              className="w-full px-3 py-2.5 text-sm rounded-lg border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-transparent"
-            >
-              <option value="customer" className="bg-white dark:bg-[#18201E]">Personal Customer</option>
-              <option value="family_caregiver" className="bg-white dark:bg-[#18201E]">Family Caregiver</option>
-              <option value="business_owner" className="bg-white dark:bg-[#18201E]">Business Owner (Pending Verify)</option>
-              <option value="professional" className="bg-white dark:bg-[#18201E]">Professional (Pending Verify)</option>
-            </select>
-          )}
+        {/* Toggle Email/Password Section */}
+        <div className="pt-2 border-t border-[#222D2A]/10 dark:border-[#EDEAE2]/10 space-y-3">
           <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-2.5 rounded-lg bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] text-sm font-semibold cursor-pointer"
+            type="button"
+            onClick={() => setShowEmailForm((prev) => !prev)}
+            className="w-full flex items-center justify-between text-xs font-medium text-[#53615D] dark:text-[#B5C1BC] hover:text-[#164B43] dark:hover:text-[#EDEAE2] cursor-pointer py-1"
           >
-            {loading ? t.common.loading : mode === 'login' ? t.auth.signInBtn : t.auth.registerBtn}
+            <span>{s.emailDivider}</span>
+            <span>{showEmailForm ? '−' : '+'}</span>
           </button>
-        </form>
+
+          {showEmailForm && (
+            <div className="vivora-enter space-y-3">
+              <div className="flex gap-1 p-1 bg-[#EFEBE1] dark:bg-[#202A27] rounded-lg text-xs">
+                <button
+                  type="button"
+                  onClick={() => setMode('login')}
+                  className={`flex-1 py-1.5 rounded-md font-medium cursor-pointer transition-colors ${mode === 'login' ? 'bg-white dark:bg-[#18201E]' : ''}`}
+                >
+                  {t.auth.signInBtn}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMode('register')}
+                  className={`flex-1 py-1.5 rounded-md font-medium cursor-pointer transition-colors ${mode === 'register' ? 'bg-white dark:bg-[#18201E]' : ''}`}
+                >
+                  {t.auth.registerBtn}
+                </button>
+              </div>
+
+              <form onSubmit={handleSubmit} className="space-y-2.5">
+                {mode === 'register' && (
+                  <input
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder={t.auth.fullName}
+                    required
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-transparent"
+                  />
+                )}
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder={t.auth.email}
+                  required
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-transparent"
+                />
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={t.auth.password}
+                  minLength={8}
+                  required
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-transparent"
+                />
+                {mode === 'register' && (
+                  <select
+                    value={persona}
+                    onChange={(e) => setPersona(e.target.value)}
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-transparent"
+                  >
+                    <option value="customer" className="bg-white dark:bg-[#18201E]">Personal Customer</option>
+                    <option value="family_caregiver" className="bg-white dark:bg-[#18201E]">Family Caregiver</option>
+                    <option value="business_owner" className="bg-white dark:bg-[#18201E]">Business Owner (Pending Verify)</option>
+                    <option value="professional" className="bg-white dark:bg-[#18201E]">Professional (Pending Verify)</option>
+                  </select>
+                )}
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="vivora-btn-press w-full py-2.5 rounded-lg bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] text-sm font-semibold cursor-pointer"
+                >
+                  {loading ? t.common.loading : mode === 'login' ? t.auth.signInBtn : t.auth.registerBtn}
+                </button>
+              </form>
+            </div>
+          )}
+        </div>
 
         {publicData?.demoLoginEnabled && (
-          <div className="pt-4 border-t border-[#222D2A]/10 dark:border-[#EDEAE2]/10">
-            <button
-              onClick={() => {
-                setAuthOpen(false);
-                setActiveWorkspace('demo');
-              }}
-              className="w-full py-2.5 rounded-lg border border-[#164B43] text-[#164B43] dark:border-[#8EAEA0] dark:text-[#8EAEA0] text-xs font-semibold cursor-pointer"
-            >
-              {t.auth.demoQuickStart}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setAuthOpen(false);
+              setActiveWorkspace('demo');
+            }}
+            className="vivora-btn-press w-full py-2 rounded-lg border border-[#164B43]/35 text-[#164B43] dark:border-[#8EAEA0]/35 dark:text-[#8EAEA0] text-xs font-semibold hover:border-[#164B43] dark:hover:border-[#8EAEA0] cursor-pointer"
+          >
+            {t.auth.demoQuickStart}
+          </button>
         )}
         <p className="text-[11px] text-[#6F7D79]">{t.auth.forgotPasswordNote}</p>
       </div>
@@ -728,7 +925,7 @@ export const ConciergeDrawer: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/45 flex justify-end">
-      <div className="w-full max-w-md bg-[#FFFFFF] dark:bg-[#18201E] h-full flex flex-col border-l border-[#222D2A]/15 dark:border-[#EDEAE2]/15">
+      <div className="vivora-drawer w-full max-w-md bg-[#FFFFFF] dark:bg-[#18201E] h-full flex flex-col border-l border-[#222D2A]/15 dark:border-[#EDEAE2]/15">
         <div className="px-6 py-4 border-b border-[#222D2A]/10 dark:border-[#EDEAE2]/10 flex items-center justify-between">
           <div>
             <h2 className="font-display text-2xl font-semibold text-[#222D2A] dark:text-[#EDEAE2]">

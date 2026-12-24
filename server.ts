@@ -781,6 +781,130 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 
+// --- Google ID One-Tap Sign-In & Role Onboarding ---
+const GoogleAuthSchema = z.object({
+  idToken: z.string().min(20).max(4096),
+  persona: z.enum(['customer', 'family_caregiver', 'business_owner', 'professional', 'supplier', 'creator']).default('customer'),
+  locale: z.enum(['vi-VN', 'en', 'zh-CN', 'ja-JP', 'ko-KR']).default('vi-VN'),
+});
+
+app.get('/api/auth/providers', (_req, res) => {
+  const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim() || process.env.VITE_GOOGLE_CLIENT_ID?.trim() || null;
+  res.json({
+    googleEnabled: Boolean(googleClientId),
+    googleClientId,
+    demoOneTapEnabled: DEMO_LOGIN_ENABLED,
+    appMode: APP_MODE,
+  });
+});
+
+app.post('/api/auth/google', async (req, res) => {
+  if (!checkRateLimit(`gauth:${req.ip}`, 30, 60_000)) {
+    res.status(429).json({ error: 'RATE_LIMITED' });
+    return;
+  }
+  const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim() || process.env.VITE_GOOGLE_CLIENT_ID?.trim();
+  if (!googleClientId) {
+    res.status(503).json({ error: 'GOOGLE_AUTH_NOT_CONFIGURED' });
+    return;
+  }
+  const parsed = GoogleAuthSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'INVALID_INPUT' });
+    return;
+  }
+
+  try {
+    const verifyRes = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(parsed.data.idToken)}`
+    );
+    if (!verifyRes.ok) {
+      res.status(401).json({ error: 'INVALID_GOOGLE_TOKEN' });
+      return;
+    }
+    const tokenInfo = (await verifyRes.json()) as {
+      aud?: string;
+      email?: string;
+      email_verified?: string;
+      name?: string;
+      sub?: string;
+    };
+    if (tokenInfo.aud !== googleClientId || tokenInfo.email_verified !== 'true' || !tokenInfo.email) {
+      res.status(401).json({ error: 'GOOGLE_TOKEN_CLAIMS_INVALID' });
+      return;
+    }
+
+    const email = tokenInfo.email.trim().toLowerCase();
+    let acct = officialAccounts.get(email);
+    if (!acct) {
+      const fullName = (tokenInfo.name || email.split('@')[0] || 'VIVORA Member').trim().slice(0, 100);
+      const userId = `usr_g_${crypto.randomUUID().slice(0, 10)}`;
+      const initials = fullName
+        .split(/\s+/)
+        .slice(-2)
+        .map((p) => p[0]?.toUpperCase() ?? '')
+        .join('') || 'VV';
+      const profile: UserProfile = {
+        id: userId,
+        email,
+        fullName,
+        avatarInitials: initials,
+        locale: parsed.data.locale,
+        onboardingPersona: parsed.data.persona,
+        emailVerified: true,
+        mfaEnabled: false,
+        isDemo: false,
+        consents: { essential: true, marketing: false, analytics: false, careDataSeparation: true },
+        createdAt: new Date().toISOString(),
+      };
+      acct = {
+        profile,
+        passwordHash: hashPassword(crypto.randomBytes(32).toString('hex')),
+      };
+      officialAccounts.set(email, acct);
+    }
+
+    const demoWorkspaceId = APP_MODE !== 'official' ? `ws_${acct.profile.id}` : null;
+    const session = issueSession(acct.profile.id, demoWorkspaceId);
+    const ds = getDatasetForSession(session);
+    const hasRole = ds.roleAssignments.some((r) => r.userId === acct!.profile.id);
+    if (!hasRole) {
+      // Security invariant: Google self-onboarding NEVER grants privileged/admin roles.
+      ds.roleAssignments.push({
+        id: `ra_${crypto.randomUUID().slice(0, 8)}`,
+        userId: acct.profile.id,
+        roleId: 'R02',
+        organizationId: null,
+        branchId: null,
+        verifiedAttribute: false,
+      });
+      if (parsed.data.persona === 'family_caregiver') {
+        ds.roleAssignments.push({
+          id: `ra_${crypto.randomUUID().slice(0, 8)}`,
+          userId: acct.profile.id,
+          roleId: 'R04',
+          organizationId: null,
+          branchId: null,
+          verifiedAttribute: false,
+        });
+      }
+    }
+    ensureLoyaltyAccount(ds, acct.profile.id);
+    const authz = getUserPermissions(ds, acct.profile.id);
+
+    res.json({
+      token: session.token,
+      user: acct.profile,
+      roles: authz.roleIds,
+      permissions: Array.from(authz.permissions),
+      workspaces: authz.workspaces,
+      provider: 'google',
+    });
+  } catch {
+    res.status(502).json({ error: 'GOOGLE_VERIFY_UNAVAILABLE' });
+  }
+});
+
 // --- Isolated Demo Experience Center ---
 const DemoLoginSchema = z.object({
   persona: z.enum([
