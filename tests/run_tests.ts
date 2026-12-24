@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   applyLoyaltyMutation,
   calculateEarnedPoints,
@@ -7,6 +9,7 @@ import {
   evaluatePromotion,
   hashPassword,
   hasBookingConflict,
+  hasBookingConflictV4,
   resolveTier,
   verifyPassword,
 } from '../server/engines.ts';
@@ -36,8 +39,21 @@ import {
   DATASET_PRESETS,
   generateSyntheticDataset,
 } from '../server/syntheticDataEngine.ts';
-import { resolveSupabaseConfig, validateOfficialReadiness } from '../server/supabaseRepo.ts';
-import { buildAppointmentIcs, verifyPayosSignature } from '../server/v5Routes.ts';
+import {
+  EXPECTED_MIGRATIONS,
+  resolveSupabaseConfig,
+  validateMigrationSql,
+  validateOfficialReadiness,
+} from '../server/supabaseRepo.ts';
+import { createSandboxV5Repository, createV5Repository } from '../server/v5Repo.ts';
+import {
+  buildAppointmentIcs,
+  canonicalizePayosData,
+  canTransitionPayosStatus,
+  generatePayosOrderCode,
+  signPayosData,
+  verifyPayosSignature,
+} from '../server/v5Routes.ts';
 import { V5_STRINGS } from '../src/i18n/v5Strings.ts';
 import {
   ADMIN_GEO_VERSION,
@@ -656,52 +672,183 @@ test('V5_STRINGS has identical key parity across all 5 supported languages', () 
   }
 });
 
-test('PayOS webhook HMAC-SHA256 verification accepts valid signatures and rejects tampering', () => {
+test('PayOS official canonical HMAC-SHA256 verification sorts keys, handles nulls, and rejects JSON.stringify mismatches', () => {
   const secret = 'test_payos_checksum_key_2026';
-  const payload = JSON.stringify({ orderCode: 100234, amount: 450000, reference: 'REF-01' });
-  const validSig = crypto.createHmac('sha256', secret).update(payload).digest('hex');
+  const data = {
+    reference: 'REF-01',
+    amount: 450000,
+    note: null,
+    orderCode: 100234,
+    items: [{ price: 450000, name: 'Facial' }],
+  };
+  const canonical = canonicalizePayosData(data);
+  assert.equal(
+    canonical,
+    'amount=450000&items=[{"name":"Facial","price":450000}]&note=&orderCode=100234&reference=REF-01'
+  );
+  const validSig = signPayosData(data, secret);
+  assert.equal(verifyPayosSignature(data, validSig, secret), true);
+  // Signing raw JSON.stringify must NOT pass canonical verification
+  const legacyJsonSig = crypto.createHmac('sha256', secret).update(JSON.stringify(data)).digest('hex');
+  assert.equal(verifyPayosSignature(data, legacyJsonSig, secret), false);
+  // Tampered amount or wrong secret or invalid hex must fail
+  assert.equal(verifyPayosSignature({ ...data, amount: 1000 }, validSig, secret), false);
+  assert.equal(verifyPayosSignature(data, validSig, 'wrong_key'), false);
+  assert.equal(verifyPayosSignature(data, 'not-hex', secret), false);
 
-  assert.equal(verifyPayosSignature(payload, validSig, secret), true);
-  assert.equal(verifyPayosSignature(payload.replace('450000', '1000'), validSig, secret), false);
-  assert.equal(verifyPayosSignature(payload, validSig, 'wrong_key'), false);
-  assert.equal(verifyPayosSignature(payload, 'not-hex', secret), false);
+  // Order code & state transitions
+  const orderCode = generatePayosOrderCode();
+  assert.ok(Number.isSafeInteger(orderCode) && orderCode > 0);
+  assert.equal(canTransitionPayosStatus('pending', 'paid'), true);
+  assert.equal(canTransitionPayosStatus('paid', 'refunded'), true);
+  assert.equal(canTransitionPayosStatus('cancelled', 'paid'), false);
+  assert.equal(canTransitionPayosStatus('refunded', 'paid'), false);
 });
 
-test('Smart Booking 3.0 ICS invite generator outputs valid RFC 5545 calendar structure', () => {
+test('Smart Booking 4.0 ICS invite generator includes VTIMEZONE, DTSTAMP, TZID, and RFC 5545 escaping', () => {
   const ics = buildAppointmentIcs({
-    id: 'apt_v5_01',
-    summary: 'VIVORA Facial Ritual',
+    id: 'apt_v6_01',
+    summary: 'VIVORA Facial; Deluxe, Session\nRoom 2',
     date: '2026-12-28',
     timeSlot: '14:30',
     endTime: '15:30',
-    location: 'VIVORA District 1 Flagship',
+    location: 'VIVORA, District 1; Flagship',
   });
   assert.ok(ics.startsWith('BEGIN:VCALENDAR'));
-  assert.ok(ics.includes('BEGIN:VEVENT'));
-  assert.ok(ics.includes('DTSTART:20261228T143000'));
-  assert.ok(ics.includes('DTEND:20261228T153000'));
-  assert.ok(ics.includes('UID:apt_v5_01@vivora-asia.vercel.app'));
+  assert.ok(ics.includes('BEGIN:VTIMEZONE'));
+  assert.ok(ics.includes('TZID:Asia/Ho_Chi_Minh'));
+  assert.ok(ics.includes('DTSTAMP:'));
+  assert.ok(ics.includes('DTSTART;TZID=Asia/Ho_Chi_Minh:20261228T143000'));
+  assert.ok(ics.includes('DTEND;TZID=Asia/Ho_Chi_Minh:20261228T153000'));
+  assert.ok(ics.includes('SUMMARY:VIVORA Facial\\; Deluxe\\, Session\\nRoom 2'));
+  assert.ok(ics.includes('UID:apt_v6_01@vivora-asia.vercel.app'));
   assert.ok(ics.endsWith('END:VCALENDAR'));
 });
 
-test('Smart Booking concurrent conflict guard allows first booking and blocks second overlapping slot', () => {
+test('Smart Booking 4.0 detects staff, room, equipment, and unexpired hold overlaps while ignoring expired holds', () => {
   const date = '2026-12-29';
-  const baseList = [...seed.appointments];
-  assert.equal(hasBookingConflict(baseList, 'pro_ha', date, '10:00', 60), false);
+  const nowMs = Date.parse('2026-12-29T09:00:00+07:00');
+  const appts = [
+    {
+      ...seed.appointments[0],
+      id: 'apt_v6_base',
+      professionalId: 'pro_ha',
+      roomId: 'room_vip_1',
+      equipmentId: 'eq_laser_01',
+      date,
+      timeSlot: '10:00',
+      endTime: '11:00',
+      status: 'confirmed' as const,
+    },
+  ];
+  const holds = [
+    {
+      id: 'hold_active',
+      professionalId: 'pro_other',
+      roomId: 'room_vip_2',
+      startsAtIso: '2026-12-29T13:00:00+07:00',
+      endsAtIso: '2026-12-29T14:00:00+07:00',
+      expiresAtIso: '2026-12-29T09:15:00+07:00',
+      status: 'held' as const,
+    },
+    {
+      id: 'hold_expired',
+      professionalId: 'pro_other',
+      roomId: 'room_vip_2',
+      startsAtIso: '2026-12-29T15:00:00+07:00',
+      endsAtIso: '2026-12-29T16:00:00+07:00',
+      expiresAtIso: '2026-12-29T08:50:00+07:00',
+      status: 'held' as const,
+    },
+  ];
 
-  baseList.push({
-    ...seed.appointments[0],
-    id: 'apt_concurrent_1',
-    professionalId: 'pro_ha',
-    date,
-    timeSlot: '10:00',
-    endTime: '11:00',
-    status: 'confirmed',
-  });
-
-  assert.equal(hasBookingConflict(baseList, 'pro_ha', date, '10:30', 45), true);
-  assert.equal(hasBookingConflict(baseList, 'pro_ha', date, '11:00', 60), false);
+  assert.equal(
+    hasBookingConflictV4({ appointments: appts, holds, professionalId: 'pro_ha', date, startTime: '10:30', durationMinutes: 45, nowMs }).reason,
+    'staff_overlap'
+  );
+  assert.equal(
+    hasBookingConflictV4({ appointments: appts, holds, professionalId: 'pro_other', roomId: 'room_vip_1', date, startTime: '10:15', durationMinutes: 30, nowMs }).reason,
+    'room_overlap'
+  );
+  assert.equal(
+    hasBookingConflictV4({ appointments: appts, holds, professionalId: 'pro_other', equipmentId: 'eq_laser_01', date, startTime: '10:45', durationMinutes: 30, nowMs }).reason,
+    'equipment_overlap'
+  );
+  assert.equal(
+    hasBookingConflictV4({ appointments: appts, holds, professionalId: 'pro_other', date, startTime: '13:30', durationMinutes: 30, nowMs }).reason,
+    'hold_overlap'
+  );
+  assert.equal(
+    hasBookingConflictV4({ appointments: appts, holds, professionalId: 'pro_other', date, startTime: '15:00', durationMinutes: 60, nowMs }).conflict,
+    false
+  );
+  assert.equal(
+    hasBookingConflictV4({ appointments: appts, holds, professionalId: 'pro_ha', date, startTime: '11:00', durationMinutes: 60, nowMs }).conflict,
+    false
+  );
 });
 
-console.log(`\nAll ${passed} VIVORA verification tests passed.`);
+// 12. SMP 08+09+10 V6.0 Verification: PostgreSQL Migration Repair & Fail-Closed Official Repo
+test('All PostgreSQL migrations 001-006 pass static syntax, FK type, and column validation', () => {
+  const dir = path.resolve(process.cwd(), 'supabase/migrations');
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
+  assert.deepEqual(files, EXPECTED_MIGRATIONS);
+
+  for (const file of files) {
+    const sql = fs.readFileSync(path.join(dir, file), 'utf8');
+    const res = validateMigrationSql(sql, file);
+    assert.equal(res.valid, true, res.errors.join('\n'));
+  }
+
+  // Confirm validator actually catches the defects we repaired
+  assert.equal(validateMigrationSql('CREATE POLICY IF NOT EXISTS p ON t FOR SELECT USING (true);', 'bad.sql').valid, false);
+  assert.equal(validateMigrationSql('organization_id TEXT REFERENCES organizations(id)', 'bad.sql').valid, false);
+  assert.equal(validateMigrationSql('CREATE INDEX idx ON appointments (professional_id, date, time_slot);', 'bad.sql').valid, false);
+});
+
+test('createV5Repository fails closed in official mode when Supabase client is missing', () => {
+  assert.throws(() => createV5Repository('official', null), /OFFICIAL_DATABASE_REQUIRED/);
+  const demoRepo = createV5Repository('demo', null);
+  assert.equal(demoRepo.driver, 'sandbox_in_memory');
+});
+
+async function runAsyncTests() {
+  const repo = createSandboxV5Repository();
+  await repo.createSkinJournal({
+    id: 'sj_u1',
+    userId: 'user_a',
+    date: '2026-12-24',
+    hydration: 'Good',
+    routine: 'AM gentle cleanse',
+    createdAt: '2026-12-24T01:00:00Z',
+  });
+  assert.equal((await repo.listSkinJournal('user_a')).length, 1);
+  assert.equal((await repo.listSkinJournal('user_b')).length, 0);
+  assert.equal(await repo.deleteSkinJournal('user_b', 'sj_u1'), false);
+  assert.equal(await repo.deleteSkinJournal('user_a', 'sj_u1'), true);
+
+  await repo.createRfq({
+    id: 'rfq_t1',
+    organizationId: 'org_1',
+    requesterUserId: 'owner_1',
+    itemName: 'Botanical Serum Case',
+    qty: 20,
+    targetUnitPriceVnd: 180000,
+    status: 'open',
+    createdAt: '2026-12-24T01:00:00Z',
+  });
+  assert.equal((await repo.listRfqs(new Set(['org_1']), false)).length, 1);
+  assert.equal((await repo.listRfqs(new Set(['org_2']), false)).length, 0);
+  assert.equal((await repo.listRfqs(new Set(), true)).length, 1);
+  passed += 1;
+  console.log('PASS: V5Repository enforces per-user skin journal privacy and cross-tenant RFQ isolation');
+
+  console.log(`\nAll ${passed} VIVORA verification tests passed.`);
+}
+
+runAsyncTests().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
+
 

@@ -256,6 +256,90 @@ export function hasBookingConflict(
   });
 }
 
+// --- Smart Booking 4.0 True Time-Range & Resource Conflict Engine ---
+export interface BookingHoldRecord {
+  id: string;
+  professionalId: string;
+  roomId?: string | null;
+  equipmentId?: string | null;
+  startsAtIso: string;
+  endsAtIso: string;
+  expiresAtIso: string;
+  status: 'held' | 'converted' | 'released' | 'expired';
+}
+
+export function toEpochRange(
+  date: string,
+  startTime: string,
+  durationMinutes: number,
+  tzOffset = '+07:00'
+): { startMs: number; endMs: number } {
+  const startMs = Date.parse(`${date}T${startTime}:00${tzOffset}`);
+  if (!Number.isFinite(startMs)) {
+    throw new Error('INVALID_BOOKING_TIMESTAMP');
+  }
+  return { startMs, endMs: startMs + Math.max(1, durationMinutes) * 60_000 };
+}
+
+export function rangesOverlap(aStart: number, aEnd: number, bStart: number, bEnd: number): boolean {
+  return aStart < bEnd && aEnd > bStart;
+}
+
+export function hasBookingConflictV4(params: {
+  appointments: (Appointment & { roomId?: string | null; equipmentId?: string | null })[];
+  holds?: BookingHoldRecord[];
+  professionalId: string;
+  roomId?: string | null;
+  equipmentId?: string | null;
+  date: string;
+  startTime: string;
+  durationMinutes: number;
+  tzOffset?: string;
+  nowMs?: number;
+  excludeAppointmentId?: string;
+}): { conflict: boolean; reason: 'none' | 'staff_overlap' | 'room_overlap' | 'equipment_overlap' | 'hold_overlap' } {
+  const tzOffset = params.tzOffset ?? '+07:00';
+  const nowMs = params.nowMs ?? Date.now();
+  const { startMs, endMs } = toEpochRange(params.date, params.startTime, params.durationMinutes, tzOffset);
+
+  for (const apt of params.appointments) {
+    if (apt.id === params.excludeAppointmentId) continue;
+    if (apt.status === 'cancelled' || apt.status === 'refunded' || apt.status === 'no_show') continue;
+    const aptStart = Date.parse(`${apt.date}T${apt.timeSlot}:00${tzOffset}`);
+    const aptEnd = Date.parse(`${apt.date}T${apt.endTime}:00${tzOffset}`);
+    if (!Number.isFinite(aptStart) || !Number.isFinite(aptEnd)) continue;
+    if (!rangesOverlap(startMs, endMs, aptStart, aptEnd)) continue;
+    if (apt.professionalId === params.professionalId) {
+      return { conflict: true, reason: 'staff_overlap' };
+    }
+    if (params.roomId && apt.roomId && apt.roomId === params.roomId) {
+      return { conflict: true, reason: 'room_overlap' };
+    }
+    if (params.equipmentId && apt.equipmentId && apt.equipmentId === params.equipmentId) {
+      return { conflict: true, reason: 'equipment_overlap' };
+    }
+  }
+
+  for (const hold of params.holds ?? []) {
+    if (hold.status !== 'held') continue;
+    const expiresMs = Date.parse(hold.expiresAtIso);
+    if (!Number.isFinite(expiresMs) || expiresMs <= nowMs) continue;
+    const hStart = Date.parse(hold.startsAtIso);
+    const hEnd = Date.parse(hold.endsAtIso);
+    if (!Number.isFinite(hStart) || !Number.isFinite(hEnd)) continue;
+    if (!rangesOverlap(startMs, endMs, hStart, hEnd)) continue;
+    const sameResource =
+      hold.professionalId === params.professionalId ||
+      Boolean(params.roomId && hold.roomId && hold.roomId === params.roomId) ||
+      Boolean(params.equipmentId && hold.equipmentId && hold.equipmentId === params.equipmentId);
+    if (sameResource) {
+      return { conflict: true, reason: 'hold_overlap' };
+    }
+  }
+
+  return { conflict: false, reason: 'none' };
+}
+
 // --- Rate Limiter ---
 const buckets = new Map<string, number[]>();
 

@@ -25,7 +25,30 @@ export const EXPECTED_MIGRATIONS = [
   '003_smp04_environments_and_commercial.sql',
   '004_smp05_geo_media_community.sql',
   '005_smp06_07_v5_persistence.sql',
+  '006_smp08_10_v6_repairs.sql',
 ];
+
+/**
+ * Static PostgreSQL migration validator (SMP 08+09+10).
+ * Catches unsupported PG syntax and cross-migration FK/column mismatches before live apply.
+ */
+export function validateMigrationSql(sql: string, filename: string): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  if (/create\s+policy\s+if\s+not\s+exists/i.test(sql)) {
+    errors.push(`${filename}: Unsupported PostgreSQL syntax "CREATE POLICY IF NOT EXISTS" (use DROP POLICY IF EXISTS + CREATE POLICY).`);
+  }
+  if (/organization_id\s+text\b[^,\n]*references\s+organizations\s*\(\s*id\s*\)/i.test(sql)) {
+    errors.push(`${filename}: Foreign key type mismatch (organization_id TEXT references organizations(id) UUID).`);
+  }
+  if (/on\s+appointments\s*\([^)]*\bdate\b[^)]*\btime_slot\b/i.test(sql)) {
+    errors.push(`${filename}: Index references non-existent appointments(date, time_slot) columns (use starts_at/ends_at).`);
+  }
+  const dollarDollarMatches = sql.match(/\$\$/g) ?? [];
+  if (dollarDollarMatches.length % 2 !== 0) {
+    errors.push(`${filename}: Unbalanced $$ dollar-quoted block.`);
+  }
+  return { valid: errors.length === 0, errors };
+}
 
 function normalizeUrl(url?: string): string | null {
   if (!url) return null;

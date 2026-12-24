@@ -144,11 +144,14 @@ ALTER TABLE skill_passports ENABLE ROW LEVEL SECURITY;
 ALTER TABLE credentials ENABLE ROW LEVEL SECURITY;
 ALTER TABLE career_applications ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS enrollments_owner_read ON course_enrollments;
 CREATE POLICY enrollments_owner_read ON course_enrollments
   FOR SELECT USING (auth.uid()::text = user_id);
 
+DROP POLICY IF EXISTS passport_owner_all ON skill_passports;
 CREATE POLICY passport_owner_all ON skill_passports
   FOR ALL USING (auth.uid()::text = user_id) WITH CHECK (auth.uid()::text = user_id);
 
+DROP POLICY IF EXISTS applications_owner_read ON career_applications;
 CREATE POLICY applications_owner_read ON career_applications
   FOR SELECT USING (auth.uid()::text = user_id);

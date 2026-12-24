@@ -88,6 +88,7 @@ ALTER TABLE synthetic_reviews ENABLE ROW LEVEL SECURITY;
 
 -- Note: Service role executes privileged migrations and Official zero-transaction bootstrap.
 -- Public read policy intentionally excludes Official admin logs and private tenant tables.
+DROP POLICY IF EXISTS "read_commercial_plans_public" ON commercial_plans;
 CREATE POLICY "read_commercial_plans_public"
   ON commercial_plans FOR SELECT
   USING (active_in_official = true);

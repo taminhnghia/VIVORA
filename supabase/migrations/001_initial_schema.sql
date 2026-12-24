@@ -144,13 +144,20 @@ create table if not exists appointments (
   check (ends_at > starts_at)
 );
 
--- Prevent double-booking active appointments for the same professional
-alter table appointments
-  add constraint no_double_booking
-  exclude using gist (
-    professional_id with =,
-    tstzrange(starts_at, ends_at) with &&
-  ) where (status not in ('cancelled', 'refunded', 'no_show'));
+-- Prevent double-booking active appointments for the same professional (idempotent)
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'no_double_booking'
+  ) then
+    alter table appointments
+      add constraint no_double_booking
+      exclude using gist (
+        professional_id with =,
+        tstzrange(starts_at, ends_at) with &&
+      ) where (status not in ('cancelled', 'refunded', 'no_show'));
+  end if;
+end $$;
 
 -- 6. Commercial CRM (Strictly excludes sensitive clinical data)
 create table if not exists customers (
@@ -308,14 +315,17 @@ create table if not exists audit_logs (
 
 -- Row Level Security (Strict Tenant Isolation & Care Data Privacy)
 alter table care_routines enable row level security;
+drop policy if exists "care_routines_owner_only" on care_routines;
 create policy "care_routines_owner_only" on care_routines
-  for all using (auth.uid() = user_id);
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 alter table loyalty_accounts enable row level security;
+drop policy if exists "loyalty_owner_read" on loyalty_accounts;
 create policy "loyalty_owner_read" on loyalty_accounts
   for select using (auth.uid() = user_id);
 
 alter table appointments enable row level security;
+drop policy if exists "appointments_owner_or_org_member" on appointments;
 create policy "appointments_owner_or_org_member" on appointments
   for select using (
     auth.uid() = user_id or exists (

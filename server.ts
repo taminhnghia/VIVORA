@@ -1754,9 +1754,10 @@ registerEducationRoutes(app, {
   ensureLoyalty: ensureLoyaltyAccount,
 });
 
-// --- SMP 06+07 V5.0 Routes (Skin Journal, Waitlist, PayOS Webhook, B2B RFQs) ---
+// --- SMP 08+09+10 V6.0 Routes (Persistent Skin Journal, Waitlist, PayOS Canonical Engine, B2B RFQs, Outbox) ---
 registerV5Routes(app, {
   appMode: APP_MODE,
+  supabaseClient: supabaseRepo.client,
   requireAuth,
   getUserOrgIds: (req, userId) => {
     const ds = getDatasetForSession(readSession(req));

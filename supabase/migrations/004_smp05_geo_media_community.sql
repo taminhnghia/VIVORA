@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS media_assets (
   is_synthetic BOOLEAN NOT NULL DEFAULT FALSE,
   sha256_hash TEXT UNIQUE,
   broken_check_status TEXT NOT NULL DEFAULT 'ok' CHECK (broken_check_status IN ('ok', 'broken', 'unchecked')),
-  organization_id TEXT REFERENCES organizations(id) ON DELETE SET NULL,
+  organization_id UUID REFERENCES organizations(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -48,7 +48,7 @@ CREATE INDEX IF NOT EXISTS idx_media_assets_hash ON media_assets (sha256_hash);
 -- 3. Community, Workshops & Wellness Events
 CREATE TABLE IF NOT EXISTS community_events (
   id TEXT PRIMARY KEY,
-  organization_id TEXT REFERENCES organizations(id) ON DELETE SET NULL,
+  organization_id UUID REFERENCES organizations(id) ON DELETE SET NULL,
   event_type TEXT NOT NULL CHECK (event_type IN ('workshop', 'seminar', 'challenge', 'wellness_activity', 'volunteer')),
   title JSONB NOT NULL,
   summary JSONB NOT NULL DEFAULT '{}'::jsonb,
@@ -126,14 +126,18 @@ ALTER TABLE skin_journal_entries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE dataset_batches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ai_usage_logs ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY IF NOT EXISTS media_assets_public_read ON media_assets
+DROP POLICY IF EXISTS media_assets_public_read ON media_assets;
+CREATE POLICY media_assets_public_read ON media_assets
   FOR SELECT USING (moderation_status = 'approved');
 
-CREATE POLICY IF NOT EXISTS community_events_public_read ON community_events
+DROP POLICY IF EXISTS community_events_public_read ON community_events;
+CREATE POLICY community_events_public_read ON community_events
   FOR SELECT USING (moderation_status = 'approved');
 
-CREATE POLICY IF NOT EXISTS event_registrations_owner ON event_registrations
-  FOR ALL USING (auth.uid()::text = user_id);
+DROP POLICY IF EXISTS event_registrations_owner ON event_registrations;
+CREATE POLICY event_registrations_owner ON event_registrations
+  FOR ALL USING (auth.uid()::text = user_id) WITH CHECK (auth.uid()::text = user_id);
 
-CREATE POLICY IF NOT EXISTS skin_journal_private_owner ON skin_journal_entries
-  FOR ALL USING (auth.uid()::text = user_id);
+DROP POLICY IF EXISTS skin_journal_private_owner ON skin_journal_entries;
+CREATE POLICY skin_journal_private_owner ON skin_journal_entries
+  FOR ALL USING (auth.uid()::text = user_id) WITH CHECK (auth.uid()::text = user_id);

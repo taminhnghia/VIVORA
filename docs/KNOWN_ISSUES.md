@@ -1,9 +1,10 @@
-# VIVORA — Known Issues & External Blockers (SMP 06+07 / V5.0)
+# VIVORA — Known Issues & External Blockers (SMP 08+09+10 / V6.0)
 
-1. **In-Memory Runtime Store (External DB Pending)**: Shared Supabase fallback has been removed. Until separate `DEMO_SUPABASE_URL` / `DEMO_SUPABASE_SERVICE_ROLE_KEY` and `OFFICIAL_SUPABASE_URL` / `OFFICIAL_SUPABASE_SERVICE_ROLE_KEY` projects are attached, runtime uses explicit `sandbox_in_memory` mode (`GET /api/db/status`) and `server/v5Routes.ts` stores journal/waitlist/RFQ records in process memory.
-2. **Migration 005 Not Yet Applied Live**: `supabase/migrations/005_smp06_07_v5_persistence.sql` is authored with indexes, `uq_active_appointment_slot`, and RLS policies, but requires live PostgreSQL execution once Supabase projects are connected.
-3. **Ultra Dataset Execution**: `ultra` preset (1M+ rows) queues via async batch planner; actual 1M+ row persistence requires attached PostgreSQL/Supabase.
-4. **Media Universe Scale**: 6 actual verified JPEG assets exist on disk under `/public/images/` vs 3,200 expansion target.
-5. **External Credentials & Live Deploy**: No GitHub push token, Vercel CLI token, PayOS/VietQR merchant keys (`PAYOS_CHECKSUM_KEY`), Email/SMS/Zalo providers, or ViecAI API key configured in this sandbox. Push and redeploy to Vercel to update `https://vivora-asia.vercel.app/`.
-6. **Playwright / Lighthouse**: Browser binaries unavailable in this sandbox; automated E2E screenshots and p75 Web Vitals remain to be captured in CI/staging.
+1. **Live Supabase Databases Pending**: `server/v5Repo.ts` uses real Supabase queries when attached and **fails closed** in `official` mode (`OFFICIAL_DATABASE_REQUIRED`). Because no `DEMO_SUPABASE_*` or `OFFICIAL_SUPABASE_*` credentials are configured in this sandbox, Build/Demo runs in explicit `sandbox_in_memory` mode (`GET /api/db/status`).
+2. **Legacy In-Memory Core Server State**: `server.ts` still holds `sessions`, `officialAccounts`, and `demoDatasets` in process memory for sandbox compatibility; full production auth/session migration requires live Supabase Auth + PostgreSQL.
+3. **Migrations `001–006` Not Yet Applied Live**: Syntax errors (`CREATE POLICY IF NOT EXISTS`, `TEXT` vs `UUID` FKs, broken `appointments` index) are fixed and verified statically, and `006_smp08_10_v6_repairs.sql` is ready, but live PostgreSQL execution awaits attached Supabase instances.
+4. **Media Universe Scale**: 6 actual unique verified JPEG assets exist on disk under `/public/images/` vs 100 initial / 3,200 full expansion target.
+5. **External Providers & Live Deployment**: No GitHub push token, Vercel CLI token, PayOS merchant keys (`PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY`), Email/SMS/Zalo providers, or ViecAI API key configured in this sandbox. Live checkout intentionally stays disabled (`503 PAYMENT_PROVIDER_NOT_CONFIGURED`). Push to `taminhnghia/VIVORA` and redeploy on Vercel to update `https://vivora-asia.vercel.app/`.
+6. **Playwright / Lighthouse / Core Web Vitals**: Browser binaries are unavailable in this sandbox; automated E2E screenshots and p75 Web Vitals (targets: LCP ≤ 2.5s, INP ≤ 200ms, CLS ≤ 0.1) remain to be measured in CI/staging.
+
 
