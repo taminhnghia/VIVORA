@@ -12,7 +12,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext.tsx';
 import { formatNumber, formatVnd } from '../i18n/index.ts';
 
-type PresetKey = 'small' | 'standard' | 'large';
+type PresetKey = 'small' | 'presentation_demo' | 'standard' | 'large';
 
 interface DatasetCounts {
   organizations: number;
@@ -356,8 +356,8 @@ export const DemoCenter: React.FC = () => {
                     Deterministic Synthetic Data Generator
                   </h2>
 
-                  <div className="grid grid-cols-3 gap-2">
-                    {(['small', 'standard', 'large'] as PresetKey[]).map((p) => (
+                  <div className="grid grid-cols-2 gap-2">
+                    {(['small', 'presentation_demo', 'standard', 'large'] as PresetKey[]).map((p) => (
                       <button
                         key={p}
                         onClick={() => setPreset(p)}
@@ -367,10 +367,23 @@ export const DemoCenter: React.FC = () => {
                             : 'border-[#222D2A]/15 dark:border-[#EDEAE2]/15 text-[#53615D] dark:text-[#B5C1BC]'
                         }`}
                       >
-                        {p}
+                        {p.replace('_', ' ')}
                       </button>
                     ))}
                   </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await apiFetch<{ job: { batchId: string; status: string } }>('/api/testdata/ultra-batch', {
+                        method: 'POST',
+                        body: JSON.stringify({ seedNumber }),
+                      });
+                      pushToast(`Ultra batch queued: ${res.job.batchId} (${res.job.status})`, 'success');
+                    }}
+                    className="w-full py-1.5 text-[11px] font-medium rounded-md border border-dashed border-[#164B43]/40 text-[#164B43] dark:text-[#8EAEA0] cursor-pointer"
+                  >
+                    Queue Async Ultra Batch Plan (1,000 orgs · 500k bookings · 1M loyalty txns)
+                  </button>
 
                   <div className="grid grid-cols-2 gap-3 text-xs">
                     <label className="space-y-1">

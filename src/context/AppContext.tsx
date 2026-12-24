@@ -345,6 +345,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         headers.set('Authorization', `Bearer ${token}`);
       }
       const res = await fetch(url, { ...init, headers });
+      const contentType = res.headers.get('content-type') || '';
+      const isJson = contentType.includes('application/json');
+      if (!isJson) {
+        if (!res.ok) {
+          throw new Error(`HTTP_${res.status}`);
+        }
+        throw new Error(`API_NON_JSON_RESPONSE (${url})`);
+      }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         const err = new Error((data as { error?: string }).error || `HTTP_${res.status}`);
@@ -360,8 +368,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const data = await apiFetch<PublicBootstrap>('/api/public/bootstrap');
       setPublicData(data);
-    } catch {
-      pushToast(t.common.error, 'error');
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : t.common.error;
+      pushToast(`${t.common.error}: ${detail}`, 'error');
     } finally {
       setLoadingBootstrap(false);
     }

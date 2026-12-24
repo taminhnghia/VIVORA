@@ -25,7 +25,7 @@ import { MAIN_CATEGORIES_8, type CategoryIconKey } from '../shared/categories.ts
 import { MEMBERSHIP_TIERS } from '../shared/masterData.ts';
 import { MediaCard } from './MediaCard.tsx';
 
-const HERO_IMAGE = new URL('../assets/images/vivora_hero_sanctuary_1798098545762.jpg', import.meta.url).href;
+const HERO_IMAGE = '/images/vivora_hero_sanctuary_1798098545762.jpg';
 
 const CATEGORY_ICON: Record<CategoryIconKey, React.ElementType> = {
   sparkles: Sparkles,

@@ -113,6 +113,11 @@ export interface Branch {
   closeTime: string;
   roomCount: number;
   status: 'active' | 'maintenance';
+  latitude?: number;
+  longitude?: number;
+  locationAccuracyM?: number;
+  district?: string;
+  marketCode?: string;
 }
 
 export interface Professional {

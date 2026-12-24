@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   applyLoyaltyMutation,
   calculateEarnedPoints,
+  computeRealAvailableSlots,
   evaluatePromotion,
   hashPassword,
   hasBookingConflict,
@@ -28,10 +29,26 @@ import {
   FEATURE_CONTROL_REGISTRY,
 } from '../server/featureControl.ts';
 import {
+  cancelUltraBatchJob,
   createOfficialEmptyDataset,
+  createUltraBatchPlan,
   DATASET_PRESETS,
   generateSyntheticDataset,
 } from '../server/syntheticDataEngine.ts';
+import { validateOfficialReadiness } from '../server/supabaseRepo.ts';
+import {
+  ADMIN_GEO_VERSION,
+  computeGeoDemandHeatmap,
+  deterministicBranchCoord,
+  haversineKm,
+  isValidCoordinate,
+  VN_GEO_MARKETS,
+} from '../src/shared/geoData.ts';
+import {
+  CURATED_MEDIA_ASSETS,
+  getMediaCoverageSummary,
+  MEDIA_UNIVERSE_TOTAL_TARGET,
+} from '../src/shared/mediaRegistry.ts';
 import {
   CREDENTIAL_TYPES_5,
   ECOSYSTEM_ADAPTERS_11,
@@ -476,6 +493,106 @@ test('Official zero-transaction bootstrap starts with strictly zero sample busin
   assert.equal(empty.referrals.length, 0);
   assert.ok(empty.featureFlags.length > 0);
   assert.equal(empty.featureFlags.every((f) => !f.enabledInOfficial && !f.enabledInDemo), true);
+});
+
+// 10. SMP 05 Verification: Official Readiness, Media Universe, GEO Engine, Smart Booking V2, Data Universe V2
+test('Official readiness check rejects unsafe configs and passes hardened config', () => {
+  const unsafe = validateOfficialReadiness({
+    mode: 'official',
+    demoLoginEnabled: true,
+    demoResetEnabled: true,
+    testDataSeedEnabled: true,
+    supabaseConfigured: false,
+  });
+  assert.equal(unsafe.ready, false);
+  assert.equal(unsafe.blockers.length, 4);
+
+  const safe = validateOfficialReadiness({
+    mode: 'official',
+    demoLoginEnabled: false,
+    demoResetEnabled: false,
+    testDataSeedEnabled: false,
+    supabaseConfigured: true,
+  });
+  assert.equal(safe.ready, true);
+  assert.equal(safe.blockers.length, 0);
+});
+
+test('Media Universe catalogs 6 real verified assets cleanly apart from the 3,200 target', () => {
+  const summary = getMediaCoverageSummary(CURATED_MEDIA_ASSETS);
+  assert.equal(summary.actualTotal, 6);
+  assert.equal(MEDIA_UNIVERSE_TOTAL_TARGET, 3200);
+  assert.equal(summary.targetTotal, 3200);
+  assert.equal(summary.duplicates, 0);
+  assert.equal(summary.brokenCount, 0);
+});
+
+test('GEO engine covers 8 Vietnamese markets with valid bounds, distance math, and heatmap aggregation', () => {
+  assert.equal(ADMIN_GEO_VERSION, 'VN-2026-V1');
+  assert.equal(VN_GEO_MARKETS.length, 8);
+  const coord = deterministicBranchCoord('Hà Nội', 'syn_br_42');
+  assert.equal(isValidCoordinate(coord.lat, coord.lng), true);
+  assert.equal(coord.marketCode, 'VN-HN');
+  const dist = haversineKm(10.7769, 106.7009, 21.0285, 105.8542);
+  assert.ok(dist > 1100 && dist < 1200, `Expected HCMC-Hanoi distance ~1145km, got ${dist}`);
+  const heat = computeGeoDemandHeatmap(seed.branches, { 'TP. Hồ Chí Minh': 5 });
+  assert.equal(heat.length, 8);
+  assert.ok(heat.some((c) => c.city === 'TP. Hồ Chí Minh' && c.demandScore > 0));
+});
+
+test('Smart Booking V2.0 checks actual branch hours, staff schedules, and active conflicts', () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const bookableSvc = seed.services.find((s) => !s.regulated)!;
+  const openRes = computeRealAvailableSlots({
+    service: bookableSvc,
+    branches: seed.branches,
+    professionals: seed.professionals,
+    appointments: seed.appointments,
+    date: today,
+  });
+  assert.equal(openRes.availableToday, true);
+  assert.ok(openRes.openSlots.length > 0);
+
+  const closedRes = computeRealAvailableSlots({
+    service: bookableSvc,
+    branches: seed.branches.map((b) => ({ ...b, status: 'maintenance' })),
+    professionals: seed.professionals,
+    appointments: seed.appointments,
+    date: today,
+  });
+  assert.equal(closedRes.availableToday, false);
+  assert.equal(closedRes.reason, 'branch_closed');
+
+  const regSvc = seed.services.find((s) => s.regulated)!;
+  const regRes = computeRealAvailableSlots({
+    service: regSvc,
+    branches: seed.branches,
+    professionals: seed.professionals,
+    appointments: seed.appointments,
+    date: today,
+  });
+  assert.equal(regRes.availableToday, false);
+  assert.equal(regRes.reason, 'regulated_locked');
+});
+
+test('Data Universe V2.0 presentation_demo is localized/geo-tagged and Ultra batch lifecycle works', () => {
+  const demo = generateSyntheticDataset({ preset: 'presentation_demo', env: 'demo', seedNumber: 505 });
+  assert.equal(demo.organizations.length, 24);
+  assert.equal(demo.appointments.length, 480);
+  assert.equal(demo.reconciliation.valid, true);
+  assert.ok(demo.branches.every((b) => typeof b.latitude === 'number' && typeof b.longitude === 'number'));
+  // Confirm real 5-language differentiation (no identical allLoc copy on generated products)
+  assert.notEqual(demo.products[0].name['vi-VN'], demo.products[0].name.en);
+  assert.notEqual(demo.products[0].name.en, demo.products[0].name['ja-JP']);
+
+  assert.equal(DATASET_PRESETS.ultra.organizations, 1_000);
+  assert.equal(DATASET_PRESETS.ultra.appointments, 500_000);
+  assert.equal(DATASET_PRESETS.ultra.loyaltyTransactions, 1_000_000);
+
+  const job = createUltraBatchPlan(20260501);
+  assert.equal(job.status, 'queued');
+  const cancelled = cancelUltraBatchJob(job.batchId);
+  assert.equal(cancelled?.status, 'cancelled');
 });
 
 console.log(`\nAll ${passed} VIVORA verification tests passed.`);

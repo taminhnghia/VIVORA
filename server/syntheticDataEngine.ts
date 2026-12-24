@@ -2,7 +2,9 @@ import { EDUCATION_FEATURE_FLAGS, FEATURE_FLAGS_20, INDUSTRIES_36 } from '../src
 import type { AppMode, Appointment, Branch, CustomerRecord, Locale, OrderRecord, Organization, ProductItem, Professional, ServiceItem } from '../src/shared/types.ts';
 import { createSeedDataset, type AppDataset } from './seed.ts';
 
-export type DatasetSizePreset = 'small' | 'standard' | 'large';
+import { deterministicBranchCoord, VN_GEO_MARKETS } from '../src/shared/geoData.ts';
+
+export type DatasetSizePreset = 'small' | 'standard' | 'large' | 'presentation_demo' | 'ultra';
 
 export interface DatasetPresetTarget {
   organizations: number;
@@ -15,7 +17,15 @@ export interface DatasetPresetTarget {
   orders: number;
   reviews: number;
   courses: number;
+  lessons?: number;
+  jobListings?: number;
   promotions: number;
+  vouchers?: number;
+  loyaltyTransactions?: number;
+  articles?: number;
+  communityEvents?: number;
+  carePrograms?: number;
+  brands?: number;
   suppliers: number;
   partners: number;
   historyMonths: number;
@@ -37,6 +47,30 @@ export const DATASET_PRESETS: Record<DatasetSizePreset, DatasetPresetTarget> = {
     suppliers: 3,
     partners: 6,
     historyMonths: 3,
+  },
+  presentation_demo: {
+    organizations: 24,
+    branches: 40,
+    professionals: 96,
+    customers: 240,
+    services: 120,
+    products: 160,
+    appointments: 480,
+    orders: 320,
+    reviews: 200,
+    courses: 24,
+    lessons: 180,
+    jobListings: 60,
+    promotions: 40,
+    vouchers: 400,
+    loyaltyTransactions: 1_200,
+    articles: 40,
+    communityEvents: 24,
+    carePrograms: 18,
+    brands: 30,
+    suppliers: 12,
+    partners: 36,
+    historyMonths: 12,
   },
   standard: {
     organizations: 48,
@@ -70,7 +104,82 @@ export const DATASET_PRESETS: Record<DatasetSizePreset, DatasetPresetTarget> = {
     partners: 500,
     historyMonths: 24,
   },
+  ultra: {
+    organizations: 1_000,
+    branches: 2_500,
+    professionals: 10_000,
+    customers: 100_000,
+    services: 20_000,
+    products: 50_000,
+    appointments: 500_000,
+    orders: 300_000,
+    reviews: 150_000,
+    courses: 1_000,
+    lessons: 10_000,
+    jobListings: 5_000,
+    promotions: 2_000,
+    vouchers: 100_000,
+    loyaltyTransactions: 1_000_000,
+    articles: 2_000,
+    communityEvents: 1_000,
+    carePrograms: 1_000,
+    brands: 1_000,
+    suppliers: 2_000,
+    partners: 2_000,
+    historyMonths: 36,
+  },
 };
+
+export interface UltraBatchJob {
+  batchId: string;
+  preset: DatasetSizePreset;
+  seedNumber: number;
+  status: 'queued' | 'running' | 'completed' | 'cancelled' | 'failed';
+  progressPct: number;
+  targetCounts: DatasetPresetTarget;
+  generatedRows: number;
+  startedAt: string;
+  updatedAt: string;
+  note: string;
+}
+
+const ultraBatchJobs = new Map<string, UltraBatchJob>();
+
+export function createUltraBatchPlan(seedNumber = 20260501): UltraBatchJob {
+  const batchId = `batch_ultra_${seedNumber}_${Date.now().toString(36)}`;
+  const now = new Date().toISOString();
+  const job: UltraBatchJob = {
+    batchId,
+    preset: 'ultra',
+    seedNumber,
+    status: 'queued',
+    progressPct: 0,
+    targetCounts: DATASET_PRESETS.ultra,
+    generatedRows: 0,
+    startedAt: now,
+    updatedAt: now,
+    note: 'Queued for asynchronous batch execution (requires attached Supabase/PostgreSQL for 1M+ row persistence; sandbox memory caps synchronous runs at Large).',
+  };
+  ultraBatchJobs.set(batchId, job);
+  return job;
+}
+
+export function getUltraBatchJob(batchId: string): UltraBatchJob | undefined {
+  return ultraBatchJobs.get(batchId);
+}
+
+export function cancelUltraBatchJob(batchId: string): UltraBatchJob | undefined {
+  const job = ultraBatchJobs.get(batchId);
+  if (!job) return undefined;
+  job.status = 'cancelled';
+  job.updatedAt = new Date().toISOString();
+  job.note = 'Batch job cancelled safely by administrator.';
+  return job;
+}
+
+export function listUltraBatchJobs(): UltraBatchJob[] {
+  return Array.from(ultraBatchJobs.values()).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+}
 
 export interface SyntheticReview {
   id: string;
@@ -152,11 +261,9 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-const CITY_DISTRICTS: Record<string, string[]> = {
-  'TP. Hồ Chí Minh': ['Quận 1', 'Quận 3', 'Thủ Đức', 'Phú Nhuận', 'Quận 7'],
-  'Hà Nội': ['Hoàn Kiếm', 'Cầu Giấy', 'Tây Hồ', 'Đống Đa', 'Hai Bà Trưng'],
-  'Đà Nẵng': ['Hải Châu', 'Sơn Trà', 'Thanh Khê', 'Ngũ Hành Sơn'],
-};
+const CITY_DISTRICTS: Record<string, string[]> = Object.fromEntries(
+  VN_GEO_MARKETS.map((m) => [m.city, m.districts])
+);
 
 const BRAND_PREFIXES = ['AnVy', 'Solis', 'Lumina', 'Botanica', 'Sen', 'Mộc', 'Aura', 'Véra', 'Kōri', 'Nava'];
 const BRAND_SUFFIXES = ['Sanctuary', 'Studio', 'Atelier', 'Lounge', 'Wellness', 'Lab', 'House', 'Institute'];
@@ -170,6 +277,44 @@ const allLoc = (text: string): Record<Locale, string> => ({
   'ja-JP': text,
   'ko-KR': text,
 });
+
+function localizedServiceTitle(indLabel: Record<Locale, string>, idx: number): Record<Locale, string> {
+  return {
+    'vi-VN': `${indLabel['vi-VN']} · Liệu trình #${idx + 1}`,
+    en: `${indLabel.en} · Session #${idx + 1}`,
+    'zh-CN': `${indLabel['zh-CN']} · 护理方案 #${idx + 1}`,
+    'ja-JP': `${indLabel['ja-JP']} · コース #${idx + 1}`,
+    'ko-KR': `${indLabel['ko-KR']} · 프로그램 #${idx + 1}`,
+  };
+}
+
+function localizedProductTitle(category: ProductItem['category'], idx: number): Record<Locale, string> {
+  const names: Record<ProductItem['category'], Record<Locale, string>> = {
+    skincare: { 'vi-VN': 'Tinh chất dưỡng da thảo mộc', en: 'Botanical Skin Serum', 'zh-CN': '植物焕肤精华', 'ja-JP': 'ボタニカル美容液', 'ko-KR': '보태니컬 스킨 세럼' },
+    wellness: { 'vi-VN': 'Dầu thư giãn hương gỗ', en: 'Woodland Aromatherapy Oil', 'zh-CN': '木质调舒缓精油', 'ja-JP': 'ウッディアロマオイル', 'ko-KR': '우디 아로마 오일' },
+    haircare: { 'vi-VN': 'Kem ủ phục hồi tóc tự nhiên', en: 'Nourishing Hair Mask', 'zh-CN': '植萃修护发膜', 'ja-JP': 'ボタニカルヘアマスク', 'ko-KR': '너리싱 헤어 마스크' },
+    nutrition: { 'vi-VN': 'Trà thảo mộc cân bằng mỗi ngày', en: 'Daily Herbal Balance Tea', 'zh-CN': '日常草本平衡茶', 'ja-JP': 'デイリーハーブティー', 'ko-KR': '데일리 허브 밸런스 티' },
+    equipment: { 'vi-VN': 'Bộ dụng cụ thư giãn tại nhà', en: 'Home Wellness Tool Kit', 'zh-CN': '居家康养理疗套装', 'ja-JP': 'ホームウェルネスツール', 'ko-KR': '홈 웰니스 툴 키트' },
+  };
+  const base = names[category];
+  return {
+    'vi-VN': `${base['vi-VN']} #${idx + 1}`,
+    en: `${base.en} #${idx + 1}`,
+    'zh-CN': `${base['zh-CN']} #${idx + 1}`,
+    'ja-JP': `${base['ja-JP']} #${idx + 1}`,
+    'ko-KR': `${base['ko-KR']} #${idx + 1}`,
+  };
+}
+
+function localizedOrgDesc(indLabel: Record<Locale, string>, city: string, datasetId: string): Record<Locale, string> {
+  return {
+    'vi-VN': `${indLabel['vi-VN']} tại ${city} — dữ liệu tổng hợp (${datasetId}).`,
+    en: `${indLabel.en} in ${city} — synthetic test profile (${datasetId}).`,
+    'zh-CN': `${indLabel['zh-CN']}（${city}）— 合成测试机构（${datasetId}）。`,
+    'ja-JP': `${indLabel['ja-JP']}（${city}）— 合成テストデータ（${datasetId}）。`,
+    'ko-KR': `${indLabel['ko-KR']} (${city}) — 합성 테스트 프로필 (${datasetId}).`,
+  };
+}
 
 /**
  * Generates a deterministic, reproducible, relationally consistent synthetic dataset
@@ -226,7 +371,7 @@ export function generateSyntheticDataset(options: {
       legalName: `${brandName} Demo Co., Ltd.`,
       city,
       district,
-      description: allLoc(`${ind.label['vi-VN']} — Synthetic test organization (${datasetId}).`),
+      description: localizedOrgDesc(ind.label, city, datasetId),
       verificationStatus: i % 11 === 0 ? 'under_review' : ind.regulated ? 'submitted' : 'verified',
       trustHighlights: ind.regulated ? ['Compliance-gated simulation'] : ['Verified synthetic profile'],
       sponsored: i % 14 === 0,
@@ -239,11 +384,18 @@ export function generateSyntheticDataset(options: {
   const branches: Branch[] = [];
   for (let i = 0; i < target.branches; i++) {
     const org = organizations[i % organizations.length];
+    const brId = `syn_br_${i + 1}`;
+    const coord = deterministicBranchCoord(org.city, brId);
     branches.push({
-      id: `syn_br_${i + 1}`,
+      id: brId,
       organizationId: org.id,
       name: `${org.name} · Branch ${(Math.floor(i / organizations.length)) + 1}`,
       city: org.city,
+      district: org.district,
+      marketCode: coord.marketCode,
+      latitude: coord.lat,
+      longitude: coord.lng,
+      locationAccuracyM: 50,
       address: `${10 + (i % 180)} Đường Synthetic, ${org.district}`,
       phone: `+84 00 000 ${String(i % 10000).padStart(4, '0')}`,
       openTime: '09:00',
@@ -266,11 +418,23 @@ export function generateSyntheticDataset(options: {
       fullName: `${fn} (${i + 1})`,
       initials: fn.split(' ').slice(-2).map((w) => w[0] || 'V').join('').toUpperCase(),
       roleId: org.type === 'clinic' ? 'R16' : 'R14',
-      specialty: allLoc(`Specialist · ${org.industryCode}`),
+      specialty: {
+        'vi-VN': `Chuyên viên · ${org.industryCode}`,
+        en: `Specialist · ${org.industryCode}`,
+        'zh-CN': `专业师 · ${org.industryCode}`,
+        'ja-JP': `専門スタッフ · ${org.industryCode}`,
+        'ko-KR': `전문가 · ${org.industryCode}`,
+      },
       languages: ['vi-VN', 'en'],
       yearsExperience: 1 + (i % 14),
       verificationStatus: i % 10 === 0 ? 'under_review' : 'verified',
-      credentialLabel: allLoc('Synthetic Demo Credential'),
+      credentialLabel: {
+        'vi-VN': 'Chứng chỉ mô phỏng (Demo)',
+        en: 'Synthetic Demo Credential',
+        'zh-CN': '合成演示资质',
+        'ja-JP': '合成デモ資格',
+        'ko-KR': '합성 데모 자격',
+      },
       availableSlots: ['09:00', '10:30', '13:30', '15:00', '17:00'],
       isDemoSynthetic: true,
     });
@@ -309,8 +473,14 @@ export function generateSyntheticDataset(options: {
       organizationId: org.id,
       branchId: br.id,
       industryCode: ind.code,
-      name: allLoc(`${ind.label['vi-VN']} Session #${i + 1}`),
-      description: allLoc(`Synthetic test service in ${org.city} (${ind.code}).`),
+      name: localizedServiceTitle(ind.label, i),
+      description: {
+        'vi-VN': `Dịch vụ thử nghiệm tại ${org.city} (${ind.code}).`,
+        en: `Synthetic test service in ${org.city} (${ind.code}).`,
+        'zh-CN': `${org.city} 合成测试服务（${ind.code}）。`,
+        'ja-JP': `${org.city} のテストサービス（${ind.code}）。`,
+        'ko-KR': `${org.city} 합성 테스트 서비스 (${ind.code}).`,
+      },
       durationMinutes: [45, 60, 75, 90][i % 4],
       prepMinutes: 10,
       bufferMinutes: 10,
@@ -336,9 +506,21 @@ export function generateSyntheticDataset(options: {
       sku: `SYN-${String(i + 1).padStart(5, '0')}`,
       brand: org.name.split(' ')[0],
       category: prodCats[i % prodCats.length],
-      name: allLoc(`Botanical Item #${i + 1}`),
-      description: allLoc(`Synthetic commerce product (${datasetId}).`),
-      ingredientsSummary: allLoc('Synthetic safe demo listing.'),
+      name: localizedProductTitle(prodCats[i % prodCats.length], i),
+      description: {
+        'vi-VN': `Sản phẩm thương mại tổng hợp (${datasetId}).`,
+        en: `Synthetic commerce product (${datasetId}).`,
+        'zh-CN': `合成电商测试商品（${datasetId}）。`,
+        'ja-JP': `合成ECテスト商品（${datasetId}）。`,
+        'ko-KR': `합성 커머스 테스트 상품 (${datasetId}).`,
+      },
+      ingredientsSummary: {
+        'vi-VN': 'Danh mục minh họa an toàn (không chứa dữ liệu y tế).',
+        en: 'Safe synthetic demo listing (non-medical).',
+        'zh-CN': '安全合成演示条目（非医疗）。',
+        'ja-JP': '安全な合成デモ表示（非医療）。',
+        'ko-KR': '안전한 합성 데모 항목 (비의료).',
+      },
       priceVnd: (2 + Math.floor(rng() * 30)) * 100_000,
       stockQty: stock,
       regulated: i % 23 === 0,

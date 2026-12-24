@@ -270,3 +270,48 @@ export function checkRateLimit(key: string, maxRequests: number, windowMs: numbe
   buckets.set(key, list);
   return true;
 }
+
+// --- Smart Booking V2.0 Real Availability Engine ---
+export interface AvailabilityCheckResult {
+  availableToday: boolean;
+  openSlots: string[];
+  reason: 'open' | 'regulated_locked' | 'branch_closed' | 'no_staff_schedule' | 'fully_booked';
+}
+
+export function computeRealAvailableSlots(params: {
+  service: { id: string; organizationId: string; branchId: string; durationMinutes: number; regulated: boolean };
+  branches: { id: string; openTime: string; closeTime: string; status: string }[];
+  professionals: { id: string; branchId: string; availableSlots: string[] }[];
+  appointments: Appointment[];
+  date: string;
+}): AvailabilityCheckResult {
+  if (params.service.regulated) {
+    return { availableToday: false, openSlots: [], reason: 'regulated_locked' };
+  }
+  const branch = params.branches.find((b) => b.id === params.service.branchId);
+  if (!branch || branch.status !== 'active') {
+    return { availableToday: false, openSlots: [], reason: 'branch_closed' };
+  }
+  const pros = params.professionals.filter((p) => p.branchId === branch.id);
+  if (pros.length === 0) {
+    return { availableToday: false, openSlots: [], reason: 'no_staff_schedule' };
+  }
+
+  const slotSet = new Set<string>();
+  for (const pro of pros) {
+    for (const slot of pro.availableSlots) {
+      const slotEnd = addMinutesToTime(slot, params.service.durationMinutes);
+      if (slot < branch.openTime || slotEnd > branch.closeTime) continue;
+      if (!hasBookingConflict(params.appointments, pro.id, params.date, slot, params.service.durationMinutes)) {
+        slotSet.add(slot);
+      }
+    }
+  }
+  const openSlots = Array.from(slotSet).sort();
+  return {
+    availableToday: openSlots.length > 0,
+    openSlots,
+    reason: openSlots.length > 0 ? 'open' : 'fully_booked',
+  };
+}
+

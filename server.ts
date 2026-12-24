@@ -11,6 +11,7 @@ import {
   applyLoyaltyMutation,
   calculateEarnedPoints,
   checkRateLimit,
+  computeRealAvailableSlots,
   evaluatePromotion,
   hashPassword,
   hasBookingConflict,
@@ -24,14 +25,23 @@ import {
 } from './server/featureControl.ts';
 import { searchCatalog } from './server/searchEngine.ts';
 import {
+  createSupabaseRepository,
+  validateOfficialReadiness,
+} from './server/supabaseRepo.ts';
+import {
+  cancelUltraBatchJob,
   createBaselineDatasetForMode,
+  createUltraBatchPlan,
   DATASET_PRESETS,
   generateSyntheticDataset,
+  listUltraBatchJobs,
   type DatasetSizePreset,
   type ExtendedTestDataset,
   type SyntheticGenerationLog,
 } from './server/syntheticDataEngine.ts';
 import { MAIN_CATEGORIES_8 } from './src/shared/categories.ts';
+import { ADMIN_GEO_VERSION, computeGeoDemandHeatmap, resolveMapProviderConfig, VN_GEO_MARKETS } from './src/shared/geoData.ts';
+import { CURATED_MEDIA_ASSETS, getMediaCoverageSummary } from './src/shared/mediaRegistry.ts';
 import { ALL_ROLES_REGISTRY } from './src/shared/masterData.ts';
 import type {
   AppMode,
@@ -221,7 +231,9 @@ app.use((_req, res, next) => {
   next();
 });
 
-// --- Health & Environment Info ---
+const supabaseRepo = createSupabaseRepository(APP_MODE);
+
+// --- Health, Readiness & DB Connectivity ---
 app.get('/api/health', (_req, res) => {
   const aiKey = process.env.GEMINI_API_KEY;
   const aiConfigured = Boolean(aiKey && aiKey !== 'MY_GEMINI_API_KEY');
@@ -235,12 +247,183 @@ app.get('/api/health', (_req, res) => {
     paymentMode: ENV_POLICY.paymentMode,
     outboundNotificationMode: 'disabled',
     aiConfigured,
-    supabaseConfigured: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY),
-    persistenceDriver: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY)
-      ? 'supabase_postgres_configured'
-      : 'sandbox_in_memory',
+    supabaseConfigured: supabaseRepo.isConfigured,
+    persistenceDriver: supabaseRepo.isConfigured ? 'supabase_postgres_configured' : 'sandbox_in_memory',
+    vercelCompatible: true,
     timestamp: new Date().toISOString(),
   });
+});
+
+app.get('/api/ready', (_req, res) => {
+  const check = validateOfficialReadiness({
+    mode: APP_MODE,
+    demoLoginEnabled: DEMO_LOGIN_ENABLED,
+    demoResetEnabled: DEMO_RESET_ENABLED,
+    testDataSeedEnabled: TEST_DATA_SEED_ENABLED,
+    supabaseConfigured: supabaseRepo.isConfigured,
+  });
+  res.status(check.ready ? 200 : 503).json({
+    ready: check.ready,
+    appMode: APP_MODE,
+    blockers: check.blockers,
+    timestamp: new Date().toISOString(),
+  });
+});
+
+app.get('/api/db/status', async (_req, res) => {
+  const status = await supabaseRepo.ping();
+  res.json({ appMode: APP_MODE, ...status });
+});
+
+// --- SMP 05 Media Universe, GEO Intelligence, Smart Availability & Community ---
+app.get('/api/media', (_req, res) => {
+  res.json({
+    summary: getMediaCoverageSummary(CURATED_MEDIA_ASSETS),
+    assets: CURATED_MEDIA_ASSETS,
+  });
+});
+
+app.get('/api/geo/markets', (_req, res) => {
+  res.json({
+    adminGeoVersion: ADMIN_GEO_VERSION,
+    provider: resolveMapProviderConfig({
+      tileUrl: process.env.MAP_TILE_URL,
+      googleKey: process.env.GOOGLE_MAPS_API_KEY,
+      mapboxToken: process.env.MAPBOX_ACCESS_TOKEN,
+    }),
+    markets: VN_GEO_MARKETS,
+  });
+});
+
+app.get('/api/geo/heatmap', (req, res) => {
+  const session = readSession(req);
+  const ds = getDatasetForSession(session);
+  const bookingsByCity: Record<string, number> = {};
+  for (const apt of ds.appointments) {
+    const br = ds.branches.find((b) => b.id === apt.branchId);
+    if (br) bookingsByCity[br.city] = (bookingsByCity[br.city] ?? 0) + 1;
+  }
+  res.json({
+    adminGeoVersion: ADMIN_GEO_VERSION,
+    cells: computeGeoDemandHeatmap(ds.branches, bookingsByCity),
+  });
+});
+
+app.get('/api/geo/availability/:serviceId', (req, res) => {
+  const session = readSession(req);
+  const ds = getDatasetForSession(session);
+  const svc = ds.services.find((s) => s.id === req.params.serviceId);
+  if (!svc) {
+    res.status(404).json({ error: 'SERVICE_NOT_FOUND' });
+    return;
+  }
+  const date = typeof req.query.date === 'string' ? req.query.date : new Date().toISOString().slice(0, 10);
+  const availability = computeRealAvailableSlots({
+    service: svc,
+    branches: ds.branches,
+    professionals: ds.professionals,
+    appointments: ds.appointments,
+    date,
+  });
+  res.json({ serviceId: svc.id, date, ...availability });
+});
+
+app.get('/api/community/events', (_req, res) => {
+  const isOfficial = APP_MODE === 'official';
+  const events = isOfficial
+    ? []
+    : [
+        {
+          id: 'evt_soundbath_01',
+          eventType: 'workshop',
+          title: {
+            'vi-VN': 'Workshop Thở sâu & Thư giãn chuông xoay',
+            en: 'Breathwork & Sound Bath Workshop',
+            'zh-CN': '呼吸法与颂钵舒缓工作坊',
+            'ja-JP': '呼吸法＆シンギングボウル体験',
+            'ko-KR': '호흡법 및 싱잉볼 워크숍',
+          },
+          summary: {
+            'vi-VN': 'Thực hành giảm căng thẳng nhẹ nhàng cùng giảng viên được xác minh.',
+            en: 'Gentle stress-relief practice led by a verified wellness instructor.',
+            'zh-CN': '由认证康养导师带领的舒缓减压课程。',
+            'ja-JP': '認証インストラクターによるリラックス体験。',
+            'ko-KR': '인증 웰니스 강사와 함께하는 이완 워크숍.',
+          },
+          city: 'TP. Hồ Chí Minh',
+          startsAt: '2027-01-12T09:00:00Z',
+          capacity: 25,
+          registeredCount: 14,
+          isDemoSynthetic: true,
+        },
+        {
+          id: 'evt_skincare_02',
+          eventType: 'seminar',
+          title: {
+            'vi-VN': 'Chuyên đề đọc hiểu bảng thành phần mỹ phẩm',
+            en: 'Cosmetic Ingredient Literacy Seminar',
+            'zh-CN': '护肤品成分解析讲座',
+            'ja-JP': 'コスメ成分基礎セミナー',
+            'ko-KR': '화장품 성분 이해 세미나',
+          },
+          summary: {
+            'vi-VN': 'Kiến thức chăm sóc da cơ bản, an toàn và không quảng cáo y tế quá mức.',
+            en: 'Practical non-medical ingredient awareness and daily barrier care.',
+            'zh-CN': '日常屏障修护与安全成分认知。',
+            'ja-JP': '非医療の日常スキンケアと成分の読み方。',
+            'ko-KR': '비의료 일상 피부 관리와 성분 읽기 기초.',
+          },
+          city: 'Hà Nội',
+          startsAt: '2027-01-19T14:00:00Z',
+          capacity: 40,
+          registeredCount: 22,
+          isDemoSynthetic: true,
+        },
+        {
+          id: 'evt_walk_03',
+          eventType: 'wellness_activity',
+          title: {
+            'vi-VN': 'Đi bộ buổi sáng & cân bằng nhịp sinh học',
+            en: 'Morning Walk & Circadian Reset',
+            'zh-CN': '晨间健走与作息平衡',
+            'ja-JP': '朝ウォーキングとリズム調整',
+            'ko-KR': '아침 산책과 생활 리듬 케어',
+          },
+          summary: {
+            'vi-VN': 'Hoạt động cộng đồng miễn phí cuối tuần tại trung tâm Đà Nẵng.',
+            en: 'Free weekend community movement gathering along the Han River.',
+            'zh-CN': '周末汉江边免费社区健康徒步活动。',
+            'ja-JP': '週末の無料コミュニティウォーキング。',
+            'ko-KR': '주말 무료 커뮤니티 건강 산책 프로그램.',
+          },
+          city: 'Đà Nẵng',
+          startsAt: '2027-01-24T06:30:00Z',
+          capacity: 60,
+          registeredCount: 31,
+          isDemoSynthetic: true,
+        },
+      ];
+  res.json({ appMode: APP_MODE, events });
+});
+
+// Async Ultra Batch Planner APIs (BUILD mode + Admin only)
+app.post('/api/testdata/ultra-batch', requireAuth, requireTestDataAllowed, (req, res) => {
+  const seedNum = Number(req.body?.seedNumber) || 20260501;
+  const job = createUltraBatchPlan(seedNum);
+  res.status(202).json({ job, allJobs: listUltraBatchJobs() });
+});
+
+app.get('/api/testdata/ultra-batch', requireAuth, requireTestDataAllowed, (_req, res) => {
+  res.json({ jobs: listUltraBatchJobs() });
+});
+
+app.post('/api/testdata/ultra-batch/:batchId/cancel', requireAuth, requireTestDataAllowed, (req, res) => {
+  const job = cancelUltraBatchJob(String(req.params.batchId));
+  if (!job) {
+    res.status(404).json({ error: 'BATCH_NOT_FOUND' });
+    return;
+  }
+  res.json({ job });
 });
 
 // --- Public Catalog & Discovery ---
@@ -343,7 +526,7 @@ app.get('/api/testdata/status', requireAuth, requireTestDataAllowed, (_req, res)
 });
 
 const GenerateDataSchema = z.object({
-  preset: z.enum(['small', 'standard', 'large']).default('standard'),
+  preset: z.enum(['small', 'presentation_demo', 'standard', 'large']).default('standard'),
   seedNumber: z.number().int().min(1).max(999_999_999).default(20260401),
   cities: z.array(z.string().min(2).max(60)).optional(),
   industryCodes: z.array(z.string().regex(/^IND\d{2}$/)).optional(),
@@ -1593,7 +1776,16 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start VIVORA server:', err);
-  process.exit(1);
-});
+export default app;
+
+const isDirectExecution =
+  !process.env.VERCEL &&
+  typeof process.argv[1] === 'string' &&
+  (process.argv[1].endsWith('server.ts') || process.argv[1].endsWith('server.js'));
+
+if (isDirectExecution) {
+  startServer().catch((err) => {
+    console.error('Failed to start VIVORA server:', err);
+    process.exit(1);
+  });
+}

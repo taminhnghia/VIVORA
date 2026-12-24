@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Database,
   Flag,
+  Image as ImageIcon,
   LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
@@ -12,6 +13,7 @@ import {
 import React, { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext.tsx';
 import { formatDate } from '../i18n/index.ts';
+import { MediaUniversePanel } from './MediaUniversePanel.tsx';
 import {
   ECOSYSTEM_ADAPTERS_11,
   EDUCATION_ROLES_16,
@@ -82,7 +84,7 @@ interface AdminPayload {
   counts: Record<string, number>;
 }
 
-type AdminSection = 'overview' | 'verification' | 'masterData' | 'flags' | 'audit' | 'environment';
+type AdminSection = 'overview' | 'verification' | 'masterData' | 'media' | 'flags' | 'audit' | 'environment';
 
 export const AdminWorkspace: React.FC = () => {
   const { locale, t, apiFetch, setActiveWorkspace, resetDemoSession, pushToast, dataRevision, bumpRevision } = useApp();
@@ -146,6 +148,7 @@ export const AdminWorkspace: React.FC = () => {
     { id: 'overview', label: t.admin.nav.overview, icon: LayoutDashboard },
     { id: 'verification', label: t.admin.nav.verification, icon: ShieldCheck },
     { id: 'masterData', label: t.admin.nav.masterData, icon: Database },
+    { id: 'media', label: 'Media Universe', icon: ImageIcon },
     { id: 'flags', label: t.admin.nav.flags, icon: Flag },
     { id: 'audit', label: t.admin.nav.audit, icon: Activity },
     { id: 'environment', label: t.admin.nav.environment, icon: Server },
@@ -200,6 +203,18 @@ export const AdminWorkspace: React.FC = () => {
               })}
             </div>
           ))}
+          <button
+            onClick={() => setSection('media')}
+            title={sidebarCollapsed ? 'Media Universe' : undefined}
+            className={`flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-md whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              section === 'media'
+                ? 'bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] font-semibold'
+                : 'text-[#53615D] dark:text-[#B5C1BC] hover:bg-[#EFEBE1] dark:hover:bg-[#18201E]'
+            }`}
+          >
+            <ImageIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            {!sidebarCollapsed && <span>Media Universe</span>}
+          </button>
         </nav>
       </aside>
 
@@ -253,6 +268,8 @@ export const AdminWorkspace: React.FC = () => {
                 </div>
               </div>
             )}
+
+            {section === 'media' && <MediaUniversePanel />}
 
             {section === 'masterData' && (
               <div className="space-y-8">

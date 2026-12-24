@@ -1,8 +1,8 @@
-# VIVORA — Known Issues & External Blockers (SMP 04)
+# VIVORA — Known Issues & External Blockers (SMP 05)
 
-1. **In-Memory Runtime Store:** Sandbox runs with isolated per-session in-memory datasets (`persistenceDriver: "sandbox_in_memory"`). Apply `supabase/migrations/001_initial_schema.sql`, `002_education_ecosystem.sql`, and `003_smp04_environments_and_commercial.sql` and attach `NEXT_PUBLIC_SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` for durable PostgreSQL persistence.
-2. **Git / GitHub Push:** No remote git credentials or push token configured in this sandbox; changes remain in the local workspace only.
-3. **Vercel Deployment:** No Vercel CLI token or project linkage is available here; production Vite + Express build is verified locally (`compile_applet` + `tsc --noEmit`).
-4. **Live Payments / Notifications / ViecAI:** PayOS/VietQR webhooks (`FC13`), Email/SMS/Zalo outbound (`FC14`), and ViecAI external recruitment APIs remain disabled/configuration-required.
-5. **Playwright E2E & Visual Screenshot Capture:** Automated logic/integration tests pass via `npx tsx tests/run_tests.ts`; headless browser screenshots/E2E are not executed in this sandbox because Playwright binaries are unavailable.
-6. **Vite Config Warning:** Non-fatal `__dirname` warning in template `vite.config.ts` is left intact to preserve platform asset copying.
+1. **In-Memory Runtime Store**: Until `SUPABASE_URL` / `OFFICIAL_SUPABASE_URL` and service role keys are configured, runtime uses explicit `sandbox_in_memory` fallback (`GET /api/db/status`).
+2. **Ultra Dataset Execution**: `ultra` preset (1M+ rows) queues via async batch planner; actual 1M+ row persistence requires attached PostgreSQL/Supabase.
+3. **Media Universe Scale**: 6 actual verified assets imported on disk vs 3,200 expansion target.
+4. **Partial Localization**: Newly added SMP 05 secondary UI panel headers (`GeoMapExplorer`, `MediaUniversePanel`, `MirrorSkinPanel`, `CommunityEventsPanel`) still contain English utility labels slated for extraction into `src/i18n/`.
+5. **External Credentials**: No GitHub push token, Vercel CLI token, PayOS/VietQR merchant keys, Google Maps/Mapbox tokens, Email/SMS/Zalo providers, or ViecAI API key configured in this sandbox.
+6. **Playwright / Lighthouse**: Browser binaries unavailable in this sandbox; automated E2E screenshots and p75 Web Vitals remain to be captured in CI/staging.

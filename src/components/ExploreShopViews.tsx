@@ -1,9 +1,10 @@
-import { Heart, LayoutGrid, List, Lock, Search, ShieldCheck } from 'lucide-react';
+import { Heart, LayoutGrid, List, Lock, Map as MapIcon, Search, ShieldCheck } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext.tsx';
 import { formatVnd } from '../i18n/index.ts';
 import { MAIN_CATEGORIES_8, normalizeSearchText } from '../shared/categories.ts';
 import { MEMBERSHIP_TIERS, SUBSCRIPTION_PASSES } from '../shared/masterData.ts';
+import { GeoMapExplorer } from './GeoMapExplorer.tsx';
 import { MediaCard } from './MediaCard.tsx';
 
 export const ExploreView: React.FC = () => {
@@ -21,17 +22,25 @@ export const ExploreView: React.FC = () => {
     isFavorite,
   } = useApp();
   const [filterMode, setFilterMode] = useState<'all' | 'verified' | 'bookable'>('all');
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [viewMode, setViewMode] = useState<'grid' | 'list' | 'map'>('grid');
   const [priceFilter, setPriceFilter] = useState<'all' | 'under1m' | '1to2m' | 'over2m'>('all');
 
   const services = useMemo(() => {
     const qNorm = normalizeSearchText(searchQuery);
     const activeCat = MAIN_CATEGORIES_8.find((c) => c.code === selectedCategoryCode);
+    const branches = publicData?.branches ?? [];
+    const pros = publicData?.professionals ?? [];
     return (publicData?.services ?? []).filter((srv) => {
       if (activeCat && activeCat.industryCodes.length > 0 && !activeCat.industryCodes.includes(srv.industryCode)) {
         return false;
       }
-      if (filterMode === 'bookable' && srv.regulated) return false;
+      if (filterMode === 'bookable') {
+        if (srv.regulated) return false;
+        const br = branches.find((b) => b.id === srv.branchId);
+        if (!br || br.status !== 'active') return false;
+        const branchPros = pros.filter((p) => p.branchId === br.id && p.availableSlots.length > 0);
+        if (branchPros.length === 0) return false;
+      }
       if (filterMode === 'verified') {
         const org = publicData?.organizations.find((o) => o.id === srv.organizationId);
         if (org?.verificationStatus !== 'verified') return false;
@@ -117,6 +126,13 @@ export const ExploreView: React.FC = () => {
             >
               <List className="w-3.5 h-3.5" />
             </button>
+            <button
+              onClick={() => setViewMode('map')}
+              aria-label="Map view"
+              className={`p-1.5 rounded cursor-pointer ${viewMode === 'map' ? 'bg-[#FFFFFF] dark:bg-[#202A27] text-[#164B43] dark:text-[#EDEAE2]' : 'text-[#6F7D79]'}`}
+            >
+              <MapIcon className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
       </div>
@@ -149,8 +165,10 @@ export const ExploreView: React.FC = () => {
         ))}
       </div>
 
-      {/* Services Grid / List */}
-      {services.length === 0 ? (
+      {/* Services Grid / List / Map */}
+      {viewMode === 'map' ? (
+        <GeoMapExplorer />
+      ) : services.length === 0 ? (
         <div className="py-16 text-center border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl bg-[#FFFFFF] dark:bg-[#18201E]">
           <p className="text-sm text-[#53615D] dark:text-[#B5C1BC]">{t.common.empty}</p>
           <button

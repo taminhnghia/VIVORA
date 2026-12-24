@@ -184,7 +184,7 @@ export function createEducationSeed(): EducationDatasetSlice {
       instructorId: 'ins_ha',
       nextCohortDate: '2027-01-18',
       scheduleLabel: 'Tue / Thu · 18:30 – 20:30',
-      imageUrl: '/src/assets/images/vivora_service_facial_1798098545313.jpg',
+      imageUrl: '/images/vivora_service_facial_1798098545313.jpg',
       tags: ['Beauty', 'Hybrid', 'Gua Sha'],
       isDemoSynthetic: true,
       modules: [
@@ -282,7 +282,7 @@ export function createEducationSeed(): EducationDatasetSlice {
       instructorId: 'ins_sora',
       nextCohortDate: '2027-02-02',
       scheduleLabel: 'Sat / Sun · 09:00 – 13:00',
-      imageUrl: '/src/assets/images/vivora_service_pilates_1798098547565.jpg',
+      imageUrl: '/images/vivora_service_pilates_1798098547565.jpg',
       tags: ['Pilates', 'Offline', 'Vocational'],
       isDemoSynthetic: true,
       modules: [
@@ -334,7 +334,7 @@ export function createEducationSeed(): EducationDatasetSlice {
       instructorId: 'ins_an',
       nextCohortDate: '2027-01-10',
       scheduleLabel: 'Self-paced · Online',
-      imageUrl: '/src/assets/images/vivora_service_massage_1798098547249.jpg',
+      imageUrl: '/images/vivora_service_massage_1798098547249.jpg',
       tags: ['Business', 'Corporate', 'Online'],
       isDemoSynthetic: true,
       modules: [

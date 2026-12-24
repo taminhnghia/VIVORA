@@ -3,6 +3,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext.tsx';
 import { formatDate, formatNumber, formatVnd } from '../i18n/index.ts';
 import { ALL_ROLES_REGISTRY } from '../shared/masterData.ts';
+import { CommunityEventsPanel } from './CommunityEventsPanel.tsx';
+import { MirrorSkinPanel } from './MirrorSkinPanel.tsx';
 import { SkillPassportPanel } from './SkillPassportPanel.tsx';
 import type {
   CareDimension,
@@ -39,7 +41,7 @@ export const MyLifeView: React.FC = () => {
     addToCart,
   } = useApp();
 
-  const [tab, setTab] = useState<'routines' | 'saved' | 'family' | 'rewards' | 'passport' | 'privacy' | 'profile'>('routines');
+  const [tab, setTab] = useState<'routines' | 'saved' | 'family' | 'rewards' | 'passport' | 'mirror' | 'community' | 'privacy' | 'profile'>('routines');
   const [data, setData] = useState<MyLifePayload | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -192,7 +194,7 @@ export const MyLifeView: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-1 p-1 bg-[#EFEBE1] dark:bg-[#18201E] rounded-lg overflow-x-auto">
-          {(['routines', 'saved', 'family', 'rewards', 'passport', 'privacy', 'profile'] as const).map((k) => (
+          {(['routines', 'saved', 'family', 'rewards', 'passport', 'mirror', 'community', 'privacy', 'profile'] as const).map((k) => (
             <button
               key={k}
               onClick={() => setTab(k)}
@@ -206,7 +208,11 @@ export const MyLifeView: React.FC = () => {
                 ? t.academy.passportTitle
                 : k === 'saved'
                   ? `${t.smp03.saved} (${favorites.length})`
-                  : t.myLife.tabs[k]}
+                  : k === 'mirror'
+                    ? 'Mirror'
+                    : k === 'community'
+                      ? 'Events'
+                      : t.myLife.tabs[k]}
             </button>
           ))}
         </div>
@@ -625,6 +631,8 @@ export const MyLifeView: React.FC = () => {
           )}
 
           {tab === 'passport' && <SkillPassportPanel />}
+          {tab === 'mirror' && <MirrorSkinPanel />}
+          {tab === 'community' && <CommunityEventsPanel />}
         </>
       )}
     </div>
