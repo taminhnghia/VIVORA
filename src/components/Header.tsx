@@ -60,10 +60,14 @@ export const Header: React.FC = () => {
 
   return (
     <div className="sticky top-0 z-40">
-      {/* Compact Demo Mode bar (24px) */}
-      {publicData?.appMode === 'demo' && (
+      {/* Compact Build / Demo Mode bar (24px) — strictly hidden in Official mode */}
+      {(publicData?.appMode === 'build' || publicData?.appMode === 'demo') && (
         <div className="bg-[#164B43] text-[#F8F5ED] dark:bg-[#1E2A26] dark:text-[#D8B784] text-[11px] h-6 flex items-center justify-between px-4 md:px-6 border-b border-[#164B43]/20 dark:border-white/10">
-          <span className="truncate">{t.brand.demoBanner}</span>
+          <span className="truncate">
+            {publicData.appMode === 'build'
+              ? `BUILD MODE · ${t.brand.demoBanner}`
+              : t.brand.demoBanner}
+          </span>
           <button
             onClick={() => setActiveWorkspace('demo')}
             className="whitespace-nowrap shrink-0 ml-4 underline underline-offset-2 hover:text-[#D8B784] transition-colors cursor-pointer"

@@ -1,6 +1,6 @@
 export type Locale = 'vi-VN' | 'en' | 'zh-CN' | 'ja-JP' | 'ko-KR';
 
-export type AppMode = 'demo' | 'official';
+export type AppMode = 'build' | 'demo' | 'official';
 
 export type WorkspaceType = 'consumer' | 'business' | 'training' | 'admin' | 'demo';
 

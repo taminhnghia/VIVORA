@@ -13,10 +13,10 @@ import {
 } from './educationEngines.ts';
 import { applyLoyaltyMutation, calculateEarnedPoints, checkRateLimit } from './engines.ts';
 import type { AppDataset } from './seed.ts';
-import type { CredentialTypeId, Locale, SkillPassport, UserProfile } from '../src/shared/types.ts';
+import type { AppMode, CredentialTypeId, Locale, SkillPassport, UserProfile } from '../src/shared/types.ts';
 
 export interface EducationRouteDeps {
-  appMode: 'demo' | 'official';
+  appMode: AppMode;
   requireAuth: (req: Request, res: Response, next: NextFunction) => void;
   getDataset: (req: Request) => AppDataset;
   getAuthz: (ds: AppDataset, userId: string) => {
@@ -163,7 +163,7 @@ export function registerEducationRoutes(app: Express, deps: EducationRouteDeps) 
       discountVnd: promo.discountVnd,
       tuitionFinalVnd: promo.finalTuitionVnd,
       promotionCode: promo.appliedCode,
-      paymentStatus: appMode === 'demo' ? ('sandbox_paid' as const) : ('pending_provider' as const),
+      paymentStatus: appMode !== 'official' ? ('sandbox_paid' as const) : ('pending_provider' as const),
       completedLessonIds: [] as string[],
       practicalHoursLogged: 0,
       attendanceCount: 0,
@@ -198,7 +198,7 @@ export function registerEducationRoutes(app: Express, deps: EducationRouteDeps) 
     }
 
     // Tuition-based loyalty points (demo mode)
-    if (appMode === 'demo' && promo.finalTuitionVnd > 0) {
+    if (appMode !== 'official' && promo.finalTuitionVnd > 0) {
       const loyalty = ensureLoyalty(ds, user.id);
       const pts = calculateEarnedPoints(promo.finalTuitionVnd, 1.0);
       if (pts > 0) {
@@ -499,7 +499,7 @@ export function registerEducationRoutes(app: Express, deps: EducationRouteDeps) 
       academy,
       enrollment,
       issuerActorName: user.fullName,
-      isDemoMode: appMode === 'demo',
+      isDemoMode: appMode !== 'official',
       existingCount: ds.credentials.length,
     });
     ds.credentials.unshift(cred);
@@ -562,7 +562,7 @@ export function registerEducationRoutes(app: Express, deps: EducationRouteDeps) 
       requiredCredentialTypes: ['course_completion'] as CredentialTypeId[],
       source: 'vivora_careers' as const,
       verifiedBusiness: org?.verificationStatus === 'verified',
-      isDemoSynthetic: appMode === 'demo',
+      isDemoSynthetic: appMode !== 'official',
     };
     ds.careerListings.unshift(listing);
     res.status(201).json({ listing });

@@ -23,6 +23,16 @@ import {
   validateCredentialIssuance,
 } from '../server/educationEngines.ts';
 import {
+  ENV_POLICY_MATRIX,
+  evaluateFeatureControl,
+  FEATURE_CONTROL_REGISTRY,
+} from '../server/featureControl.ts';
+import {
+  createOfficialEmptyDataset,
+  DATASET_PRESETS,
+  generateSyntheticDataset,
+} from '../server/syntheticDataEngine.ts';
+import {
   CREDENTIAL_TYPES_5,
   ECOSYSTEM_ADAPTERS_11,
   EDUCATION_ACADEMIES_8,
@@ -335,6 +345,137 @@ test('real ISO/IEC 18004 QR matrix generates valid scannable module grid for Ver
   const url = 'https://vivora-asia.vercel.app/?verify=VIV-CRED-2026-0001';
   const qr = QRCode.create(url, { errorCorrectionLevel: 'M' });
   assert.ok(qr.modules.size >= 21, 'QR code version 1+ must be at least 21x21 modules');
+});
+
+// 9. SMP 04 Environment Policy, Feature Control Engine, Synthetic Data & Official Bootstrap Tests
+test('Feature Control Engine separates commercial override from RBAC, compliance, and integration gates', () => {
+  const byId = (id: string) => FEATURE_CONTROL_REGISTRY.find((f) => f.id === id)!;
+
+  assert.equal(ENV_POLICY_MATRIX.build.overrideCommercialEntitlements, true);
+  assert.equal(ENV_POLICY_MATRIX.official.overrideCommercialEntitlements, false);
+  assert.equal(ENV_POLICY_MATRIX.official.allowTestDataGenerator, false);
+
+  // Build overrides commercial subscription wall for Promotions (FC04)
+  const fc04Build = evaluateFeatureControl(byId('FC04'), { appMode: 'build', hasActivePaidPlan: false });
+  assert.equal(fc04Build.enabled, true);
+  assert.equal(fc04Build.reason, 'build_entitlement_override');
+
+  // Official enforces subscription wall for Promotions (FC04)
+  const fc04Official = evaluateFeatureControl(byId('FC04'), { appMode: 'official', hasActivePaidPlan: false });
+  assert.equal(fc04Official.enabled, false);
+  assert.equal(fc04Official.reason, 'subscription_required');
+
+  // Build NEVER overrides compliance gates (FC12 Clinical Healthcare, FC13 Live Payments)
+  const fc12Build = evaluateFeatureControl(byId('FC12'), {
+    appMode: 'build',
+    userPermissions: new Set(['admin.overview', 'business.overview']),
+    hasActivePaidPlan: true,
+  });
+  assert.equal(fc12Build.enabled, false);
+  assert.equal(fc12Build.reason, 'compliance_gated');
+
+  const fc13Build = evaluateFeatureControl(byId('FC13'), {
+    appMode: 'build',
+    userPermissions: new Set(['admin.overview']),
+    hasActivePaidPlan: true,
+  });
+  assert.equal(fc13Build.enabled, false);
+  assert.equal(fc13Build.reason, 'compliance_gated');
+
+  // Build NEVER overrides RBAC permission (FC09 Business OS without business.overview)
+  const fc09NoPerm = evaluateFeatureControl(byId('FC09'), {
+    appMode: 'build',
+    userPermissions: new Set<string>(),
+    hasActivePaidPlan: false,
+  });
+  assert.equal(fc09NoPerm.enabled, false);
+  assert.equal(fc09NoPerm.reason, 'permission_denied');
+
+  // Unconfigured external integrations remain blocked even with admin permission (FC16 Supabase)
+  const fc16Admin = evaluateFeatureControl(byId('FC16'), {
+    appMode: 'build',
+    userPermissions: new Set(['admin.overview']),
+    hasActivePaidPlan: true,
+  });
+  assert.equal(fc16Admin.enabled, false);
+  assert.equal(fc16Admin.reason, 'configuration_required');
+
+  // Test Data Control Center (FC15) is strictly blocked in Official even for admin
+  const fc15Official = evaluateFeatureControl(byId('FC15'), {
+    appMode: 'official',
+    userPermissions: new Set(['admin.overview']),
+    hasActivePaidPlan: true,
+  });
+  assert.equal(fc15Official.enabled, false);
+  assert.equal(fc15Official.reason, 'environment_blocked');
+});
+
+test('Synthetic Data Engine small & standard presets are deterministic, reconciled, and include failure scenarios', () => {
+  const s1 = generateSyntheticDataset({ preset: 'small', env: 'build', seedNumber: 20260401 });
+  const s2 = generateSyntheticDataset({ preset: 'small', env: 'build', seedNumber: 20260401 });
+  assert.equal(s1.organizations.length, DATASET_PRESETS.small.organizations);
+  assert.equal(s1.appointments.length, DATASET_PRESETS.small.appointments);
+  assert.equal(s1.orders.length, DATASET_PRESETS.small.orders);
+  assert.equal(s1.reconciliation.valid, true);
+  assert.equal(s1.reconciliation.orphanBranches, 0);
+  assert.equal(s1.reconciliation.orphanServices, 0);
+  assert.equal(s1.reconciliation.orphanAppointments, 0);
+  assert.equal(s1.reconciliation.negativeTotals, 0);
+  assert.equal(s1.reconciliation.reconciledOrdersRevenueVnd, s2.reconciliation.reconciledOrdersRevenueVnd);
+  assert.equal(s1.reconciliation.reconciledRefundsVnd, s2.reconciliation.reconciledRefundsVnd);
+  assert.ok(s1.customers.every((c) => c.email.endsWith('.test.vivora.asia')));
+
+  const std = generateSyntheticDataset({ preset: 'standard', env: 'build', seedNumber: 777 });
+  assert.equal(std.organizations.length, DATASET_PRESETS.standard.organizations);
+  assert.equal(std.appointments.length, DATASET_PRESETS.standard.appointments);
+  assert.equal(std.orders.length, DATASET_PRESETS.standard.orders);
+  assert.equal(std.reviews.length, DATASET_PRESETS.standard.reviews);
+  assert.equal(std.reconciliation.valid, true);
+  assert.ok(std.reconciliation.failedScenarios.cancelledAppointments > 0);
+  assert.ok(std.reconciliation.failedScenarios.refundedOrders > 0);
+  assert.ok(std.reconciliation.failedScenarios.pendingVerifications > 0);
+  assert.ok(std.reconciliation.failedScenarios.lowStockProducts > 0);
+  assert.ok(std.reconciliation.failedScenarios.regulatedLockedServices > 0);
+});
+
+test('Synthetic Data Engine large preset hits SMP 04 scale targets with zero integrity errors', () => {
+  const large = generateSyntheticDataset({ preset: 'large', env: 'build', seedNumber: 9001 });
+  assert.equal(large.organizations.length, 300);
+  assert.equal(large.branches.length, 500);
+  assert.equal(large.professionals.length, 2_000);
+  assert.equal(large.customers.length, 10_000);
+  assert.equal(large.services.length, 5_000);
+  assert.equal(large.products.length, 8_000);
+  assert.equal(large.appointments.length, 50_000);
+  assert.equal(large.orders.length, 30_000);
+  assert.equal(large.reviews.length, 20_000);
+  assert.equal(large.coursesCount, 200);
+  assert.equal(large.promotionsCount, 150);
+  assert.equal(large.suppliersCount, 100);
+  assert.equal(large.partnersCount, 500);
+  assert.equal(large.historyMonths, 24);
+  assert.equal(large.reconciliation.valid, true);
+  assert.equal(large.reconciliation.orphanBranches, 0);
+  assert.equal(large.reconciliation.orphanServices, 0);
+  assert.equal(large.reconciliation.orphanAppointments, 0);
+  assert.equal(large.reconciliation.negativeTotals, 0);
+});
+
+test('Official zero-transaction bootstrap starts with strictly zero sample business data and disabled flags', () => {
+  const empty = createOfficialEmptyDataset();
+  assert.equal(empty.organizations.length, 0);
+  assert.equal(empty.branches.length, 0);
+  assert.equal(empty.professionals.length, 0);
+  assert.equal(empty.customers.length, 0);
+  assert.equal(empty.services.length, 0);
+  assert.equal(empty.products.length, 0);
+  assert.equal(empty.appointments.length, 0);
+  assert.equal(empty.orders.length, 0);
+  assert.equal(empty.loyaltyTransactions.length, 0);
+  assert.equal(empty.credentials.length, 0);
+  assert.equal(empty.referrals.length, 0);
+  assert.ok(empty.featureFlags.length > 0);
+  assert.equal(empty.featureFlags.every((f) => !f.enabledInOfficial && !f.enabledInDemo), true);
 });
 
 console.log(`\nAll ${passed} VIVORA verification tests passed.`);

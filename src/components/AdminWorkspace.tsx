@@ -26,8 +26,53 @@ import type {
   VerificationRequest,
 } from '../shared/types.ts';
 
+interface FeatureControlItem {
+  id: string;
+  key: string;
+  module: string;
+  name: Record<string, string>;
+  implementationStatus: string;
+  commercialEntitlement: string;
+  subscriptionRestricted: boolean;
+  requiresPermission: string | null;
+  allowedModes: string[];
+  integrationReady: boolean;
+  complianceGated: boolean;
+  note: string;
+}
+
+interface FeatureEvaluationItem {
+  id: string;
+  key: string;
+  enabled: boolean;
+  reason: string;
+  implementationStatus: string;
+  commercialEntitlement: string;
+  complianceGated: boolean;
+  integrationReady: boolean;
+}
+
+interface FeatureControlPayload {
+  appMode: 'build' | 'demo' | 'official';
+  envPolicy: {
+    label: string;
+    overrideCommercialEntitlements: boolean;
+    disableSubscriptionWalls: boolean;
+    disableUsageQuotas: boolean;
+    allowTestPersonaSwitch: boolean;
+    allowTestDataGenerator: boolean;
+    allowDatasetReset: boolean;
+    paymentMode: string;
+    outboundNotificationMode: string;
+    searchEngineIndexing: boolean;
+    requireZeroSampleTransactions: boolean;
+  };
+  registry: FeatureControlItem[];
+  evaluations: FeatureEvaluationItem[];
+}
+
 interface AdminPayload {
-  appMode: 'demo' | 'official';
+  appMode: 'build' | 'demo' | 'official';
   demoLoginEnabled: boolean;
   demoResetEnabled: boolean;
   organizations: Organization[];
@@ -44,13 +89,18 @@ export const AdminWorkspace: React.FC = () => {
   const [section, setSection] = useState<AdminSection>('overview');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [data, setData] = useState<AdminPayload | null>(null);
+  const [featureControl, setFeatureControl] = useState<FeatureControlPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     try {
       setError(null);
-      const res = await apiFetch<AdminPayload>('/api/admin/overview');
+      const [res, fcRes] = await Promise.all([
+        apiFetch<AdminPayload>('/api/admin/overview'),
+        apiFetch<FeatureControlPayload>('/api/admin/features'),
+      ]);
       setData(res);
+      setFeatureControl(fcRes);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'ADMIN_ACCESS_DENIED');
     }
@@ -251,30 +301,109 @@ export const AdminWorkspace: React.FC = () => {
             )}
 
             {section === 'flags' && (
-              <div className="bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl divide-y divide-[#222D2A]/6 dark:divide-[#EDEAE2]/6">
-                {data.featureFlags.map((flag) => (
-                  <div key={flag.id} className="px-5 py-3.5 flex items-center justify-between gap-4">
-                    <div>
-                      <div className="text-sm font-medium">
-                        {flag.id} · {flag.name[locale]}
+              <div className="space-y-6">
+                {featureControl && (
+                  <div className="bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl overflow-hidden">
+                    <div className="px-5 py-4 border-b border-[#222D2A]/10 dark:border-[#EDEAE2]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-base font-semibold">Feature Control Matrix (FC01–FC16)</h2>
+                        <p className="text-xs text-[#6F7D79] mt-0.5">
+                          {featureControl.envPolicy.label} · overrideCommercialEntitlements={String(featureControl.envPolicy.overrideCommercialEntitlements)}
+                        </p>
                       </div>
-                      <div className="text-xs text-[#6F7D79]">
-                        {flag.description[locale]} · {flag.status}
-                        {flag.requiresComplianceGate ? ` · ${t.sections.regulatedLocked}` : ''}
-                      </div>
+                      <span className="font-mono text-[11px] px-2.5 py-1 rounded bg-[#F8F5ED] dark:bg-[#111715] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 text-[#164B43] dark:text-[#8EAEA0] self-start sm:self-auto">
+                        APP_MODE={featureControl.appMode.toUpperCase()}
+                      </span>
                     </div>
-                    <button
-                      onClick={() => void handleToggleFlag(flag)}
-                      className={`px-3 py-1 text-xs font-medium rounded-md border cursor-pointer whitespace-nowrap ${
-                        flag.enabledInDemo
-                          ? 'bg-[#164B43] text-[#F8F5ED] border-[#164B43] dark:bg-[#8EAEA0] dark:text-[#111715]'
-                          : 'border-[#222D2A]/20 dark:border-[#EDEAE2]/20'
-                      }`}
-                    >
-                      Demo: {flag.enabledInDemo ? 'ON' : 'OFF'}
-                    </button>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs">
+                        <thead className="border-b border-[#222D2A]/10 dark:border-[#EDEAE2]/10 text-[#6F7D79]">
+                          <tr>
+                            <th className="text-left px-4 py-2.5 font-medium">Feature</th>
+                            <th className="text-left px-4 py-2.5 font-medium">Implementation</th>
+                            <th className="text-left px-4 py-2.5 font-medium">Entitlement</th>
+                            <th className="text-left px-4 py-2.5 font-medium">Compliance</th>
+                            <th className="text-left px-4 py-2.5 font-medium">Integration</th>
+                            <th className="text-left px-4 py-2.5 font-medium">Live Evaluation</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#222D2A]/6 dark:divide-[#EDEAE2]/6">
+                          {featureControl.registry.map((item) => {
+                            const ev = featureControl.evaluations.find((e) => e.id === item.id);
+                            return (
+                              <tr key={item.id} className="align-top">
+                                <td className="px-4 py-3 min-w-[220px]">
+                                  <div className="font-medium text-[#222D2A] dark:text-[#EDEAE2]">
+                                    <span className="font-mono text-[#6F7D79] mr-1.5">{item.id}</span>
+                                    {item.name[locale] || item.name.en}
+                                  </div>
+                                  <div className="text-[11px] text-[#6F7D79] mt-0.5">{item.note}</div>
+                                </td>
+                                <td className="px-4 py-3 font-mono whitespace-nowrap text-[#53615D] dark:text-[#B5C1BC]">
+                                  {item.implementationStatus}
+                                </td>
+                                <td className="px-4 py-3 font-mono whitespace-nowrap text-[#53615D] dark:text-[#B5C1BC]">
+                                  {item.commercialEntitlement}
+                                </td>
+                                <td className="px-4 py-3 whitespace-nowrap">
+                                  {item.complianceGated ? (
+                                    <span className="text-[#9B3030] font-medium">gated</span>
+                                  ) : (
+                                    <span className="text-[#6F7D79]">open</span>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3 whitespace-nowrap font-mono">
+                                  {item.integrationReady ? (
+                                    <span className="text-[#164B43] dark:text-[#8EAEA0]">ready</span>
+                                  ) : (
+                                    <span className="text-[#8E6528] dark:text-[#D8B784]">pending</span>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3 whitespace-nowrap">
+                                  <div className={`font-semibold ${ev?.enabled ? 'text-[#164B43] dark:text-[#8EAEA0]' : 'text-[#9B3030]'}`}>
+                                    {ev?.enabled ? 'ENABLED' : 'BLOCKED'}
+                                  </div>
+                                  <div className="font-mono text-[11px] text-[#6F7D79]">{ev?.reason || 'unknown'}</div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
-                ))}
+                )}
+
+                <div className="bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-[#222D2A]/10 dark:border-[#EDEAE2]/10">
+                    <h3 className="text-sm font-semibold">Legacy Runtime Feature Flags</h3>
+                  </div>
+                  <div className="divide-y divide-[#222D2A]/6 dark:divide-[#EDEAE2]/6">
+                    {data.featureFlags.map((flag) => (
+                      <div key={flag.id} className="px-5 py-3.5 flex items-center justify-between gap-4">
+                        <div>
+                          <div className="text-sm font-medium">
+                            {flag.id} · {flag.name[locale]}
+                          </div>
+                          <div className="text-xs text-[#6F7D79]">
+                            {flag.description[locale]} · {flag.status}
+                            {flag.requiresComplianceGate ? ` · ${t.sections.regulatedLocked}` : ''}
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => void handleToggleFlag(flag)}
+                          className={`px-3 py-1 text-xs font-medium rounded-md border cursor-pointer whitespace-nowrap ${
+                            flag.enabledInDemo
+                              ? 'bg-[#164B43] text-[#F8F5ED] border-[#164B43] dark:bg-[#8EAEA0] dark:text-[#111715]'
+                              : 'border-[#222D2A]/20 dark:border-[#EDEAE2]/20'
+                          }`}
+                        >
+                          Demo: {flag.enabledInDemo ? 'ON' : 'OFF'}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
             )}
 
@@ -313,6 +442,18 @@ export const AdminWorkspace: React.FC = () => {
                 <div className="text-xs space-y-1.5 font-mono text-[#6F7D79]">
                   <div>demoLoginEnabled: {String(data.demoLoginEnabled)}</div>
                   <div>demoResetEnabled: {String(data.demoResetEnabled)}</div>
+                  {featureControl && (
+                    <>
+                      <div>overrideCommercialEntitlements: {String(featureControl.envPolicy.overrideCommercialEntitlements)}</div>
+                      <div>disableSubscriptionWalls: {String(featureControl.envPolicy.disableSubscriptionWalls)}</div>
+                      <div>disableUsageQuotas: {String(featureControl.envPolicy.disableUsageQuotas)}</div>
+                      <div>allowTestDataGenerator: {String(featureControl.envPolicy.allowTestDataGenerator)}</div>
+                      <div>paymentMode: {featureControl.envPolicy.paymentMode}</div>
+                      <div>outboundNotificationMode: {featureControl.envPolicy.outboundNotificationMode}</div>
+                      <div>searchEngineIndexing: {String(featureControl.envPolicy.searchEngineIndexing)}</div>
+                      <div>requireZeroSampleTransactions: {String(featureControl.envPolicy.requireZeroSampleTransactions)}</div>
+                    </>
+                  )}
                 </div>
                 {data.demoResetEnabled && (
                   <button

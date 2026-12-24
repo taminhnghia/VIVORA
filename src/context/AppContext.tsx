@@ -37,8 +37,10 @@ export interface ToastMessage {
 }
 
 export interface PublicBootstrap {
-  appMode: 'demo' | 'official';
+  appMode: 'build' | 'demo' | 'official';
   demoLoginEnabled: boolean;
+  testDataSeedEnabled?: boolean;
+  subscriptionWallsEnabled?: boolean;
   organizations: Organization[];
   branches: Branch[];
   professionals: Professional[];

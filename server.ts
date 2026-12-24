@@ -17,10 +17,24 @@ import {
   verifyPassword,
 } from './server/engines.ts';
 import { registerEducationRoutes } from './server/educationRoutes.ts';
+import {
+  ENV_POLICY_MATRIX,
+  evaluateAllFeatures,
+  FEATURE_CONTROL_REGISTRY,
+} from './server/featureControl.ts';
 import { searchCatalog } from './server/searchEngine.ts';
+import {
+  createBaselineDatasetForMode,
+  DATASET_PRESETS,
+  generateSyntheticDataset,
+  type DatasetSizePreset,
+  type ExtendedTestDataset,
+  type SyntheticGenerationLog,
+} from './server/syntheticDataEngine.ts';
 import { MAIN_CATEGORIES_8 } from './src/shared/categories.ts';
 import { ALL_ROLES_REGISTRY } from './src/shared/masterData.ts';
 import type {
+  AppMode,
   Appointment,
   BookingStatus,
   Locale,
@@ -35,10 +49,17 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Environment mode guards
-const APP_MODE: 'demo' | 'official' = process.env.APP_MODE === 'official' ? 'official' : 'demo';
-const DEMO_LOGIN_ENABLED = APP_MODE === 'demo' && process.env.DEMO_LOGIN_ENABLED !== 'false';
-const DEMO_RESET_ENABLED = APP_MODE === 'demo' && process.env.DEMO_RESET_ENABLED !== 'false';
+// Server-enforced 3-environment operating profiles: build | demo | official
+const APP_MODE: AppMode =
+  process.env.APP_MODE === 'official'
+    ? 'official'
+    : process.env.APP_MODE === 'demo'
+      ? 'demo'
+      : 'build';
+const ENV_POLICY = ENV_POLICY_MATRIX[APP_MODE];
+const DEMO_LOGIN_ENABLED = APP_MODE !== 'official' && process.env.DEMO_LOGIN_ENABLED !== 'false';
+const DEMO_RESET_ENABLED = APP_MODE !== 'official' && process.env.DEMO_RESET_ENABLED !== 'false';
+const TEST_DATA_SEED_ENABLED = ENV_POLICY.allowTestDataGenerator && process.env.TEST_DATA_SEED_ENABLED !== 'false';
 
 interface SessionRecord {
   token: string;
@@ -55,8 +76,11 @@ interface StoredAccount {
 const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
 const sessions = new Map<string, SessionRecord>();
 const officialAccounts = new Map<string, StoredAccount>();
-const sharedDataset: AppDataset = createSeedDataset();
+// Official mode starts strictly with zero synthetic transactions.
+const sharedDataset: AppDataset = createBaselineDatasetForMode(APP_MODE);
 const demoDatasets = new Map<string, AppDataset>();
+let activeSyntheticDataset: ExtendedTestDataset | null = null;
+const syntheticGenerationLogs: SyntheticGenerationLog[] = [];
 
 function getDatasetForSession(session?: SessionRecord): AppDataset {
   if (session?.demoWorkspaceId) {
@@ -204,12 +228,17 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     appMode: APP_MODE,
+    envPolicy: ENV_POLICY,
     demoLoginEnabled: DEMO_LOGIN_ENABLED,
     demoResetEnabled: DEMO_RESET_ENABLED,
-    paymentMode: APP_MODE === 'official' ? 'disabled_pending_verification' : 'sandbox',
-    outboundNotificationMode: process.env.OUTBOUND_NOTIFICATION_MODE || 'disabled',
+    testDataSeedEnabled: TEST_DATA_SEED_ENABLED,
+    paymentMode: ENV_POLICY.paymentMode,
+    outboundNotificationMode: 'disabled',
     aiConfigured,
-    supabaseConfigured: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL),
+    supabaseConfigured: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY),
+    persistenceDriver: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY)
+      ? 'supabase_postgres_configured'
+      : 'sandbox_in_memory',
     timestamp: new Date().toISOString(),
   });
 });
@@ -221,6 +250,8 @@ app.get('/api/public/bootstrap', (req, res) => {
   res.json({
     appMode: APP_MODE,
     demoLoginEnabled: DEMO_LOGIN_ENABLED,
+    testDataSeedEnabled: TEST_DATA_SEED_ENABLED,
+    subscriptionWallsEnabled: !ENV_POLICY.disableSubscriptionWalls,
     organizations: ds.organizations,
     branches: ds.branches,
     professionals: ds.professionals,
@@ -230,6 +261,199 @@ app.get('/api/public/bootstrap', (req, res) => {
     articles: ds.articles,
     featureFlags: ds.featureFlags,
   });
+});
+
+// --- Centralized Feature Control Engine APIs ---
+app.get('/api/features', (req, res) => {
+  const session = readSession(req);
+  const ds = getDatasetForSession(session);
+  const userPermissions = session ? getUserPermissions(ds, session.userId).permissions : new Set<string>();
+  res.json({
+    appMode: APP_MODE,
+    envPolicy: ENV_POLICY,
+    evaluations: evaluateAllFeatures({
+      appMode: APP_MODE,
+      userPermissions,
+      hasActivePaidPlan: false,
+    }),
+  });
+});
+
+app.get('/api/admin/features', requireAuth, requireAdmin, (_req, res) => {
+  res.json({
+    appMode: APP_MODE,
+    envPolicy: ENV_POLICY,
+    registry: FEATURE_CONTROL_REGISTRY,
+    evaluations: evaluateAllFeatures({
+      appMode: APP_MODE,
+      userPermissions: new Set(['admin.overview', 'business.overview', 'training.manage']),
+      hasActivePaidPlan: false,
+    }),
+  });
+});
+
+// --- SMP 04 Test Data Control Center APIs (STRICTLY BLOCKED IN OFFICIAL) ---
+function requireTestDataAllowed(req: Request, res: Response, next: NextFunction) {
+  if (APP_MODE === 'official' || !TEST_DATA_SEED_ENABLED) {
+    res.status(403).json({ error: 'TEST_DATA_DISABLED_IN_ENV', appMode: APP_MODE });
+    return;
+  }
+  const { session, user } = req as Request & { session: SessionRecord; user: UserProfile };
+  const ds = getDatasetForSession(session);
+  const authz = getUserPermissions(ds, user.id);
+  if (!authz.permissions.has('admin.overview')) {
+    res.status(403).json({ error: 'ADMIN_ACCESS_DENIED' });
+    return;
+  }
+  next();
+}
+
+app.get('/api/testdata/status', requireAuth, requireTestDataAllowed, (_req, res) => {
+  res.json({
+    appMode: APP_MODE,
+    presets: DATASET_PRESETS,
+    activeDataset: activeSyntheticDataset
+      ? {
+          datasetId: activeSyntheticDataset.datasetId,
+          preset: activeSyntheticDataset.preset,
+          seedNumber: activeSyntheticDataset.seedNumber,
+          generatedAt: activeSyntheticDataset.generatedAt,
+          cities: activeSyntheticDataset.cities,
+          counts: {
+            organizations: activeSyntheticDataset.organizations.length,
+            branches: activeSyntheticDataset.branches.length,
+            professionals: activeSyntheticDataset.professionals.length,
+            customers: activeSyntheticDataset.customers.length,
+            services: activeSyntheticDataset.services.length,
+            products: activeSyntheticDataset.products.length,
+            appointments: activeSyntheticDataset.appointments.length,
+            orders: activeSyntheticDataset.orders.length,
+            reviews: activeSyntheticDataset.reviews.length,
+            courses: activeSyntheticDataset.coursesCount,
+            promotions: activeSyntheticDataset.promotionsCount,
+            suppliers: activeSyntheticDataset.suppliersCount,
+            partners: activeSyntheticDataset.partnersCount,
+            historyMonths: activeSyntheticDataset.historyMonths,
+          },
+          reconciliation: activeSyntheticDataset.reconciliation,
+        }
+      : null,
+    logs: syntheticGenerationLogs.slice(0, 20),
+  });
+});
+
+const GenerateDataSchema = z.object({
+  preset: z.enum(['small', 'standard', 'large']).default('standard'),
+  seedNumber: z.number().int().min(1).max(999_999_999).default(20260401),
+  cities: z.array(z.string().min(2).max(60)).optional(),
+  industryCodes: z.array(z.string().regex(/^IND\d{2}$/)).optional(),
+  historyMonths: z.number().int().min(1).max(36).optional(),
+  dryRun: z.boolean().default(false),
+});
+
+app.post('/api/testdata/generate', requireAuth, requireTestDataAllowed, (req, res) => {
+  const parsed = GenerateDataSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'INVALID_INPUT', details: parsed.error.flatten() });
+    return;
+  }
+  const { preset, seedNumber, cities, industryCodes, historyMonths, dryRun } = parsed.data;
+  if (dryRun) {
+    const counts = { ...DATASET_PRESETS[preset] };
+    if (historyMonths) counts.historyMonths = historyMonths;
+    res.json({
+      dryRun: true,
+      appMode: APP_MODE,
+      preset,
+      seedNumber,
+      counts,
+    });
+    return;
+  }
+
+  const startedAt = Date.now();
+  const generated = generateSyntheticDataset({
+    preset: preset as DatasetSizePreset,
+    env: APP_MODE,
+    seedNumber,
+    cities,
+    industryCodes,
+    historyMonths,
+  });
+  activeSyntheticDataset = generated;
+  const durationMs = Date.now() - startedAt;
+  const log: SyntheticGenerationLog = {
+    id: `gen_${crypto.randomUUID().slice(0, 8)}`,
+    datasetId: generated.datasetId,
+    env: APP_MODE,
+    preset: generated.preset,
+    seedNumber: generated.seedNumber,
+    cities: generated.cities,
+    industryFilter: industryCodes ?? [],
+    dryRun: false,
+    counts: {
+      organizations: generated.organizations.length,
+      branches: generated.branches.length,
+      professionals: generated.professionals.length,
+      customers: generated.customers.length,
+      services: generated.services.length,
+      products: generated.products.length,
+      appointments: generated.appointments.length,
+      orders: generated.orders.length,
+      reviews: generated.reviews.length,
+      courses: generated.coursesCount,
+      promotions: generated.promotionsCount,
+      suppliers: generated.suppliersCount,
+      partners: generated.partnersCount,
+      historyMonths: generated.historyMonths,
+    },
+    reconciliation: generated.reconciliation,
+    generatedAt: generated.generatedAt,
+    durationMs,
+  };
+  syntheticGenerationLogs.unshift(log);
+  res.status(201).json({ log });
+});
+
+app.get('/api/testdata/records', requireAuth, requireTestDataAllowed, (req, res) => {
+  if (!activeSyntheticDataset) {
+    res.json({ entity: 'organizations', page: 1, limit: 20, total: 0, items: [] });
+    return;
+  }
+  const entity = String(req.query.entity || 'organizations');
+  const page = Math.max(1, Number(req.query.page || 1));
+  const limit = Math.min(50, Math.max(5, Number(req.query.limit || 20)));
+  const startIdx = (page - 1) * limit;
+
+  const listMap: Record<string, unknown[]> = {
+    organizations: activeSyntheticDataset.organizations,
+    branches: activeSyntheticDataset.branches,
+    professionals: activeSyntheticDataset.professionals,
+    customers: activeSyntheticDataset.customers,
+    services: activeSyntheticDataset.services,
+    products: activeSyntheticDataset.products,
+    appointments: activeSyntheticDataset.appointments,
+    orders: activeSyntheticDataset.orders,
+    reviews: activeSyntheticDataset.reviews,
+  };
+  const collection = listMap[entity] || activeSyntheticDataset.organizations;
+  res.json({
+    entity,
+    datasetId: activeSyntheticDataset.datasetId,
+    page,
+    limit,
+    total: collection.length,
+    items: collection.slice(startIdx, startIdx + limit),
+  });
+});
+
+app.post('/api/testdata/reset', requireAuth, requireTestDataAllowed, (req, res) => {
+  if (req.body?.confirm !== 'RESET_ISOLATED_TEST_DATA') {
+    res.status(400).json({ error: 'CONFIRMATION_REQUIRED' });
+    return;
+  }
+  activeSyntheticDataset = null;
+  res.json({ ok: true, appMode: APP_MODE });
 });
 
 // --- Authentication ---
@@ -284,7 +508,7 @@ app.post('/api/auth/register', (req, res) => {
   });
 
   // Self-registration NEVER grants privileged or verified professional roles (always starts as R02 customer)
-  const demoWorkspaceId = APP_MODE === 'demo' ? `ws_${userId}` : null;
+  const demoWorkspaceId = APP_MODE !== 'official' ? `ws_${userId}` : null;
   const session = issueSession(userId, demoWorkspaceId);
   const ds = getDatasetForSession(session);
   ds.roleAssignments.push({
@@ -338,7 +562,7 @@ app.post('/api/auth/login', (req, res) => {
     res.status(401).json({ error: 'INVALID_CREDENTIALS' });
     return;
   }
-  const demoWorkspaceId = APP_MODE === 'demo' ? `ws_${acct.profile.id}` : null;
+  const demoWorkspaceId = APP_MODE !== 'official' ? `ws_${acct.profile.id}` : null;
   const session = issueSession(acct.profile.id, demoWorkspaceId);
   const ds = getDatasetForSession(session);
   const authz = getUserPermissions(ds, acct.profile.id);
@@ -552,7 +776,7 @@ app.post('/api/bookings', requireAuth, (req, res) => {
     promotionCode: promoEval.appliedCode,
     pointsAwarded: 0,
     notes: parsed.data.notes?.trim() || undefined,
-    paymentStatus: APP_MODE === 'demo' ? 'sandbox_paid' : 'pending_provider',
+    paymentStatus: APP_MODE !== 'official' ? 'sandbox_paid' : 'pending_provider',
     createdAt: new Date().toISOString(),
   };
 
@@ -1029,7 +1253,7 @@ app.post('/api/business/services', requireAuth, requireBusinessWorkspace, (req, 
     regulated: false,
     eligibleForFirstBooking: true,
     tags: ['Custom'],
-    isDemoSynthetic: APP_MODE === 'demo',
+    isDemoSynthetic: APP_MODE !== 'official',
   };
   ds.services.unshift(service);
   ds.auditLogs.unshift({
