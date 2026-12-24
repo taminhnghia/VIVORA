@@ -5,7 +5,8 @@ export interface SupabaseEnvConfig {
   mode: AppMode;
   configured: boolean;
   url: string | null;
-  source: 'demo_env' | 'official_env' | 'shared_env' | 'none';
+  source: 'demo_env' | 'official_env' | 'none';
+  isolationError: string | null;
 }
 
 export interface DbConnectivityStatus {
@@ -23,45 +24,81 @@ export const EXPECTED_MIGRATIONS = [
   '002_education_ecosystem.sql',
   '003_smp04_environments_and_commercial.sql',
   '004_smp05_geo_media_community.sql',
+  '005_smp06_07_v5_persistence.sql',
 ];
 
-export function resolveSupabaseConfig(mode: AppMode): SupabaseEnvConfig {
-  const demoUrl = process.env.DEMO_SUPABASE_URL;
-  const demoKey = process.env.DEMO_SUPABASE_SERVICE_ROLE_KEY;
-  const offUrl = process.env.OFFICIAL_SUPABASE_URL;
-  const offKey = process.env.OFFICIAL_SUPABASE_SERVICE_ROLE_KEY;
-  const sharedUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const sharedKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (mode === 'official') {
-    if (offUrl && offKey) return { mode, configured: true, url: offUrl, source: 'official_env' };
-    if (sharedUrl && sharedKey) return { mode, configured: true, url: sharedUrl, source: 'shared_env' };
-    return { mode, configured: false, url: null, source: 'none' };
-  }
-
-  if (demoUrl && demoKey) return { mode, configured: true, url: demoUrl, source: 'demo_env' };
-  if (sharedUrl && sharedKey) return { mode, configured: true, url: sharedUrl, source: 'shared_env' };
-  return { mode, configured: false, url: null, source: 'none' };
+function normalizeUrl(url?: string): string | null {
+  if (!url) return null;
+  return url.trim().replace(/\/+$/, '').toLowerCase() || null;
 }
 
-function getServiceKeyForMode(mode: AppMode): string | undefined {
-  if (mode === 'official') {
-    return process.env.OFFICIAL_SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+/**
+ * STRICT ENVIRONMENT ISOLATION (SMP 06+07):
+ * - Removes unsafe shared Supabase fallback between Demo and Official environments.
+ * - Requires explicit DEMO_SUPABASE_* for demo/build and OFFICIAL_SUPABASE_* for official.
+ * - Rejects identical Supabase project URLs across Demo and Official.
+ */
+export function resolveSupabaseConfig(
+  mode: AppMode,
+  env: NodeJS.ProcessEnv = process.env
+): SupabaseEnvConfig {
+  const demoUrl = normalizeUrl(env.DEMO_SUPABASE_URL);
+  const demoKey = env.DEMO_SUPABASE_SERVICE_ROLE_KEY?.trim() || null;
+  const offUrl = normalizeUrl(env.OFFICIAL_SUPABASE_URL);
+  const offKey = env.OFFICIAL_SUPABASE_SERVICE_ROLE_KEY?.trim() || null;
+
+  if (demoUrl && offUrl && demoUrl === offUrl) {
+    return {
+      mode,
+      configured: false,
+      url: null,
+      source: 'none',
+      isolationError: 'IDENTICAL_DEMO_AND_OFFICIAL_DB_FORBIDDEN',
+    };
   }
-  return process.env.DEMO_SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (mode === 'official') {
+    if (offUrl && offKey) {
+      return { mode, configured: true, url: offUrl, source: 'official_env', isolationError: null };
+    }
+    return { mode, configured: false, url: null, source: 'none', isolationError: 'OFFICIAL_SUPABASE_CREDENTIALS_REQUIRED' };
+  }
+
+  if (demoUrl && demoKey) {
+    return { mode, configured: true, url: demoUrl, source: 'demo_env', isolationError: null };
+  }
+  return { mode, configured: false, url: null, source: 'none', isolationError: null };
+}
+
+function getServiceKeyForMode(mode: AppMode, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  if (mode === 'official') {
+    return env.OFFICIAL_SUPABASE_SERVICE_ROLE_KEY?.trim() || undefined;
+  }
+  return env.DEMO_SUPABASE_SERVICE_ROLE_KEY?.trim() || undefined;
 }
 
 export function createSupabaseRepository(mode: AppMode) {
   const cfg = resolveSupabaseConfig(mode);
   const key = getServiceKeyForMode(mode);
   const client: SupabaseClient | null =
-    cfg.configured && cfg.url && key
+    cfg.configured && cfg.url && key && !cfg.isolationError
       ? createClient(cfg.url, key, {
           auth: { persistSession: false, autoRefreshToken: false },
         })
       : null;
 
   async function ping(): Promise<DbConnectivityStatus> {
+    if (cfg.isolationError) {
+      return {
+        driver: mode === 'official' ? 'supabase_postgres' : 'sandbox_in_memory',
+        configured: false,
+        reachable: false,
+        latencyMs: null,
+        source: cfg.source,
+        error: cfg.isolationError,
+        migrationsExpected: EXPECTED_MIGRATIONS,
+      };
+    }
     if (!client) {
       return {
         driver: 'sandbox_in_memory',
@@ -72,7 +109,7 @@ export function createSupabaseRepository(mode: AppMode) {
         error:
           mode === 'official'
             ? 'OFFICIAL_SUPABASE_CREDENTIALS_REQUIRED'
-            : 'SUPABASE_NOT_CONFIGURED_USING_SANDBOX_MEMORY',
+            : 'DEMO_SUPABASE_NOT_CONFIGURED_USING_SANDBOX_MEMORY',
         migrationsExpected: EXPECTED_MIGRATIONS,
       };
     }
@@ -161,11 +198,15 @@ export function validateOfficialReadiness(opts: {
   demoResetEnabled: boolean;
   testDataSeedEnabled: boolean;
   supabaseConfigured: boolean;
+  isolationError?: string | null;
 }): { ready: boolean; blockers: string[] } {
-  if (opts.mode !== 'official') {
-    return { ready: true, blockers: [] };
-  }
   const blockers: string[] = [];
+  if (opts.isolationError) {
+    blockers.push(opts.isolationError);
+  }
+  if (opts.mode !== 'official') {
+    return { ready: blockers.length === 0, blockers };
+  }
   if (opts.demoLoginEnabled) blockers.push('DEMO_LOGIN_MUST_BE_FALSE_IN_OFFICIAL');
   if (opts.demoResetEnabled) blockers.push('DEMO_RESET_MUST_BE_FALSE_IN_OFFICIAL');
   if (opts.testDataSeedEnabled) blockers.push('TEST_DATA_SEED_MUST_BE_FALSE_IN_OFFICIAL');

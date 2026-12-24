@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import {
   applyLoyaltyMutation,
   calculateEarnedPoints,
@@ -35,7 +36,9 @@ import {
   DATASET_PRESETS,
   generateSyntheticDataset,
 } from '../server/syntheticDataEngine.ts';
-import { validateOfficialReadiness } from '../server/supabaseRepo.ts';
+import { resolveSupabaseConfig, validateOfficialReadiness } from '../server/supabaseRepo.ts';
+import { buildAppointmentIcs, verifyPayosSignature } from '../server/v5Routes.ts';
+import { V5_STRINGS } from '../src/i18n/v5Strings.ts';
 import {
   ADMIN_GEO_VERSION,
   computeGeoDemandHeatmap,
@@ -595,4 +598,110 @@ test('Data Universe V2.0 presentation_demo is localized/geo-tagged and Ultra bat
   assert.equal(cancelled?.status, 'cancelled');
 });
 
+// 11. SMP 06+07 V5.0 Verification: Strict DB Isolation, V5 i18n Parity, PayOS HMAC, ICS Invite, Concurrent Booking
+test('resolveSupabaseConfig forbids shared fallback and rejects identical Demo/Official DB URLs', () => {
+  const sharedOnly = resolveSupabaseConfig('official', {
+    SUPABASE_URL: 'https://shared.supabase.co',
+    SUPABASE_SERVICE_ROLE_KEY: 'shared-key',
+  });
+  assert.equal(sharedOnly.configured, false);
+  assert.equal(sharedOnly.isolationError, 'OFFICIAL_SUPABASE_CREDENTIALS_REQUIRED');
+
+  const identical = resolveSupabaseConfig('official', {
+    DEMO_SUPABASE_URL: 'https://same-project.supabase.co/',
+    DEMO_SUPABASE_SERVICE_ROLE_KEY: 'demo-key',
+    OFFICIAL_SUPABASE_URL: 'https://same-project.supabase.co',
+    OFFICIAL_SUPABASE_SERVICE_ROLE_KEY: 'off-key',
+  });
+  assert.equal(identical.configured, false);
+  assert.equal(identical.isolationError, 'IDENTICAL_DEMO_AND_OFFICIAL_DB_FORBIDDEN');
+
+  const readinessBlocked = validateOfficialReadiness({
+    mode: 'demo',
+    demoLoginEnabled: true,
+    demoResetEnabled: true,
+    testDataSeedEnabled: true,
+    supabaseConfigured: false,
+    isolationError: identical.isolationError,
+  });
+  assert.equal(readinessBlocked.ready, false);
+  assert.ok(readinessBlocked.blockers.includes('IDENTICAL_DEMO_AND_OFFICIAL_DB_FORBIDDEN'));
+
+  const isolatedDemo = resolveSupabaseConfig('demo', {
+    DEMO_SUPABASE_URL: 'https://vivora-demo.supabase.co',
+    DEMO_SUPABASE_SERVICE_ROLE_KEY: 'demo-key',
+    OFFICIAL_SUPABASE_URL: 'https://vivora-official.supabase.co',
+    OFFICIAL_SUPABASE_SERVICE_ROLE_KEY: 'off-key',
+  });
+  assert.equal(isolatedDemo.configured, true);
+  assert.equal(isolatedDemo.source, 'demo_env');
+  assert.equal(isolatedDemo.isolationError, null);
+
+  const isolatedOfficial = resolveSupabaseConfig('official', {
+    DEMO_SUPABASE_URL: 'https://vivora-demo.supabase.co',
+    DEMO_SUPABASE_SERVICE_ROLE_KEY: 'demo-key',
+    OFFICIAL_SUPABASE_URL: 'https://vivora-official.supabase.co',
+    OFFICIAL_SUPABASE_SERVICE_ROLE_KEY: 'off-key',
+  });
+  assert.equal(isolatedOfficial.configured, true);
+  assert.equal(isolatedOfficial.source, 'official_env');
+  assert.equal(isolatedOfficial.isolationError, null);
+});
+
+test('V5_STRINGS has identical key parity across all 5 supported languages', () => {
+  const baseKeys = collectKeys(V5_STRINGS['vi-VN'] as unknown as Record<string, unknown>);
+  for (const locale of ['en', 'zh-CN', 'ja-JP', 'ko-KR'] as const) {
+    const keys = collectKeys(V5_STRINGS[locale] as unknown as Record<string, unknown>);
+    assert.deepEqual(keys, baseKeys, `V5_STRINGS key mismatch in locale ${locale}`);
+  }
+});
+
+test('PayOS webhook HMAC-SHA256 verification accepts valid signatures and rejects tampering', () => {
+  const secret = 'test_payos_checksum_key_2026';
+  const payload = JSON.stringify({ orderCode: 100234, amount: 450000, reference: 'REF-01' });
+  const validSig = crypto.createHmac('sha256', secret).update(payload).digest('hex');
+
+  assert.equal(verifyPayosSignature(payload, validSig, secret), true);
+  assert.equal(verifyPayosSignature(payload.replace('450000', '1000'), validSig, secret), false);
+  assert.equal(verifyPayosSignature(payload, validSig, 'wrong_key'), false);
+  assert.equal(verifyPayosSignature(payload, 'not-hex', secret), false);
+});
+
+test('Smart Booking 3.0 ICS invite generator outputs valid RFC 5545 calendar structure', () => {
+  const ics = buildAppointmentIcs({
+    id: 'apt_v5_01',
+    summary: 'VIVORA Facial Ritual',
+    date: '2026-12-28',
+    timeSlot: '14:30',
+    endTime: '15:30',
+    location: 'VIVORA District 1 Flagship',
+  });
+  assert.ok(ics.startsWith('BEGIN:VCALENDAR'));
+  assert.ok(ics.includes('BEGIN:VEVENT'));
+  assert.ok(ics.includes('DTSTART:20261228T143000'));
+  assert.ok(ics.includes('DTEND:20261228T153000'));
+  assert.ok(ics.includes('UID:apt_v5_01@vivora-asia.vercel.app'));
+  assert.ok(ics.endsWith('END:VCALENDAR'));
+});
+
+test('Smart Booking concurrent conflict guard allows first booking and blocks second overlapping slot', () => {
+  const date = '2026-12-29';
+  const baseList = [...seed.appointments];
+  assert.equal(hasBookingConflict(baseList, 'pro_ha', date, '10:00', 60), false);
+
+  baseList.push({
+    ...seed.appointments[0],
+    id: 'apt_concurrent_1',
+    professionalId: 'pro_ha',
+    date,
+    timeSlot: '10:00',
+    endTime: '11:00',
+    status: 'confirmed',
+  });
+
+  assert.equal(hasBookingConflict(baseList, 'pro_ha', date, '10:30', 45), true);
+  assert.equal(hasBookingConflict(baseList, 'pro_ha', date, '11:00', 60), false);
+});
+
 console.log(`\nAll ${passed} VIVORA verification tests passed.`);
+

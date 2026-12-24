@@ -2,6 +2,7 @@ import { Calendar, MapPin, Users } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext.tsx';
 import { formatDate } from '../i18n/index.ts';
+import { V5_STRINGS } from '../i18n/v5Strings.ts';
 
 interface CommunityEventItem {
   id: string;
@@ -17,6 +18,7 @@ interface CommunityEventItem {
 
 export const CommunityEventsPanel: React.FC = () => {
   const { locale, apiFetch, pushToast } = useApp();
+  const s = V5_STRINGS[locale].community;
   const [events, setEvents] = useState<CommunityEventItem[]>([]);
   const [registeredIds, setRegisteredIds] = useState<Set<string>>(new Set());
 
@@ -32,30 +34,28 @@ export const CommunityEventsPanel: React.FC = () => {
       next.add(evt.id);
       return next;
     });
-    pushToast(`Registered for ${evt.title[locale] || evt.title.en}`, 'success');
+    pushToast(`${s.registeredToast}: ${evt.title[locale] || evt.title.en}`, 'success');
   };
 
   if (events.length === 0) return null;
 
   return (
-    <section className="space-y-4">
+    <section className="space-y-3">
       <div>
         <h2 className="font-display text-2xl font-semibold text-[#222D2A] dark:text-[#EDEAE2]">
-          Community & Wellness Events
+          {s.title}
         </h2>
-        <p className="text-xs text-[#6F7D79] mt-1">
-          Workshops, seminars, and balanced lifestyle activities across Vietnam.
-        </p>
+        <p className="text-xs text-[#6F7D79] mt-0.5">{s.subtitle}</p>
       </div>
-      <div className="grid md:grid-cols-3 gap-4">
+      <div className="grid md:grid-cols-3 gap-3">
         {events.map((evt) => {
           const isJoined = registeredIds.has(evt.id);
           return (
             <article
               key={evt.id}
-              className="p-5 rounded-xl bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 flex flex-col justify-between gap-4"
+              className="p-4 rounded-xl bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 flex flex-col justify-between gap-3"
             >
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <div className="text-[11px] font-mono uppercase tracking-[0.08em] text-[#164B43] dark:text-[#8EAEA0]">
                   {evt.eventType.replace('_', ' ')}
                 </div>
@@ -85,7 +85,7 @@ export const CommunityEventsPanel: React.FC = () => {
                 disabled={isJoined}
                 className="w-full py-2 rounded-lg text-xs font-semibold border border-[#164B43] text-[#164B43] dark:border-[#8EAEA0] dark:text-[#8EAEA0] disabled:opacity-50 cursor-pointer"
               >
-                {isJoined ? 'Registered' : 'Reserve Seat'}
+                {isJoined ? s.registered : s.reserveSeat}
               </button>
             </article>
           );

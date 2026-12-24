@@ -18,6 +18,7 @@ import {
   verifyPassword,
 } from './server/engines.ts';
 import { registerEducationRoutes } from './server/educationRoutes.ts';
+import { registerV5Routes } from './server/v5Routes.ts';
 import {
   ENV_POLICY_MATRIX,
   evaluateAllFeatures,
@@ -248,6 +249,7 @@ app.get('/api/health', (_req, res) => {
     outboundNotificationMode: 'disabled',
     aiConfigured,
     supabaseConfigured: supabaseRepo.isConfigured,
+    dbIsolationError: supabaseRepo.config.isolationError,
     persistenceDriver: supabaseRepo.isConfigured ? 'supabase_postgres_configured' : 'sandbox_in_memory',
     vercelCompatible: true,
     timestamp: new Date().toISOString(),
@@ -261,6 +263,7 @@ app.get('/api/ready', (_req, res) => {
     demoResetEnabled: DEMO_RESET_ENABLED,
     testDataSeedEnabled: TEST_DATA_SEED_ENABLED,
     supabaseConfigured: supabaseRepo.isConfigured,
+    isolationError: supabaseRepo.config.isolationError,
   });
   res.status(check.ready ? 200 : 503).json({
     ready: check.ready,
@@ -1749,6 +1752,21 @@ registerEducationRoutes(app, {
     return { roleIds: authz.roleIds, permissions: authz.permissions, orgIds: authz.orgIds };
   },
   ensureLoyalty: ensureLoyaltyAccount,
+});
+
+// --- SMP 06+07 V5.0 Routes (Skin Journal, Waitlist, PayOS Webhook, B2B RFQs) ---
+registerV5Routes(app, {
+  appMode: APP_MODE,
+  requireAuth,
+  getUserOrgIds: (req, userId) => {
+    const ds = getDatasetForSession(readSession(req));
+    const authz = getUserPermissions(ds, userId);
+    return {
+      orgIds: authz.orgIds,
+      isAdmin: authz.permissions.has('admin.overview'),
+      hasBusiness: authz.workspaces.includes('business'),
+    };
+  },
 });
 
 // --- Vite Dev Middleware / Production Static Serve ---
