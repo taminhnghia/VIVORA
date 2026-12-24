@@ -1,30 +1,51 @@
-import { Lock, Search, ShieldCheck } from 'lucide-react';
+import { Heart, LayoutGrid, List, Lock, Search, ShieldCheck } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext.tsx';
 import { formatVnd } from '../i18n/index.ts';
+import { MAIN_CATEGORIES_8, normalizeSearchText } from '../shared/categories.ts';
 import { MEMBERSHIP_TIERS, SUBSCRIPTION_PASSES } from '../shared/masterData.ts';
 import { MediaCard } from './MediaCard.tsx';
 
 export const ExploreView: React.FC = () => {
-  const { locale, t, publicData, searchQuery, setSearchQuery, openBooking } = useApp();
+  const {
+    locale,
+    t,
+    publicData,
+    searchQuery,
+    setSearchQuery,
+    selectedCategoryCode,
+    setSelectedCategoryCode,
+    openBooking,
+    openProviderProfile,
+    toggleFavorite,
+    isFavorite,
+  } = useApp();
   const [filterMode, setFilterMode] = useState<'all' | 'verified' | 'bookable'>('all');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [priceFilter, setPriceFilter] = useState<'all' | 'under1m' | '1to2m' | 'over2m'>('all');
 
   const services = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const qNorm = normalizeSearchText(searchQuery);
+    const activeCat = MAIN_CATEGORIES_8.find((c) => c.code === selectedCategoryCode);
     return (publicData?.services ?? []).filter((srv) => {
+      if (activeCat && activeCat.industryCodes.length > 0 && !activeCat.industryCodes.includes(srv.industryCode)) {
+        return false;
+      }
       if (filterMode === 'bookable' && srv.regulated) return false;
       if (filterMode === 'verified') {
         const org = publicData?.organizations.find((o) => o.id === srv.organizationId);
         if (org?.verificationStatus !== 'verified') return false;
       }
-      if (!q) return true;
-      return (
-        srv.name[locale].toLowerCase().includes(q) ||
-        srv.description[locale].toLowerCase().includes(q) ||
-        srv.tags.some((tag) => tag.toLowerCase().includes(q))
+      if (priceFilter === 'under1m' && srv.priceVnd >= 1_000_000) return false;
+      if (priceFilter === '1to2m' && (srv.priceVnd < 1_000_000 || srv.priceVnd > 2_000_000)) return false;
+      if (priceFilter === 'over2m' && srv.priceVnd <= 2_000_000) return false;
+      if (!qNorm) return true;
+      const haystack = normalizeSearchText(
+        `${srv.name[locale]} ${srv.name.en} ${srv.name['vi-VN']} ${srv.description[locale]} ${srv.tags.join(' ')} ${srv.industryCode}`
       );
+      return haystack.includes(qNorm);
     });
-  }, [publicData, searchQuery, locale, filterMode]);
+  }, [publicData, searchQuery, locale, filterMode, selectedCategoryCode, priceFilter]);
 
   return (
     <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-10 space-y-14 pb-20">
@@ -70,10 +91,65 @@ export const ExploreView: React.FC = () => {
               </button>
             ))}
           </div>
+          <select
+            value={priceFilter}
+            onChange={(e) => setPriceFilter(e.target.value as 'all' | 'under1m' | '1to2m' | 'over2m')}
+            aria-label={t.smp03.priceRangeAll}
+            className="px-2.5 py-2 text-xs rounded-lg border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-[#FFFFFF] dark:bg-[#18201E] cursor-pointer"
+          >
+            <option value="all">{t.smp03.priceRangeAll}</option>
+            <option value="under1m">{t.smp03.priceUnder1m}</option>
+            <option value="1to2m">{t.smp03.price1to2m}</option>
+            <option value="over2m">{t.smp03.priceOver2m}</option>
+          </select>
+          <div className="flex items-center gap-1 p-1 bg-[#EFEBE1] dark:bg-[#18201E] rounded-lg">
+            <button
+              onClick={() => setViewMode('grid')}
+              aria-label={t.smp03.viewGrid}
+              className={`p-1.5 rounded cursor-pointer ${viewMode === 'grid' ? 'bg-[#FFFFFF] dark:bg-[#202A27] text-[#164B43] dark:text-[#EDEAE2]' : 'text-[#6F7D79]'}`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => setViewMode('list')}
+              aria-label={t.smp03.viewList}
+              className={`p-1.5 rounded cursor-pointer ${viewMode === 'list' ? 'bg-[#FFFFFF] dark:bg-[#202A27] text-[#164B43] dark:text-[#EDEAE2]' : 'text-[#6F7D79]'}`}
+            >
+              <List className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Services Grid */}
+      {/* C01–C08 Simplified Category Filter Bar */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        <button
+          onClick={() => setSelectedCategoryCode('all')}
+          className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer border ${
+            selectedCategoryCode === 'all'
+              ? 'bg-[#164B43] text-[#F8F5ED] border-[#164B43] dark:bg-[#8EAEA0] dark:text-[#111715]'
+              : 'border-[#222D2A]/12 dark:border-[#EDEAE2]/12 text-[#53615D] dark:text-[#B5C1BC] hover:border-[#164B43]'
+          }`}
+        >
+          {t.common.all}
+        </button>
+        {MAIN_CATEGORIES_8.filter((c) => c.targetView === 'explore').map((cat) => (
+          <button
+            key={cat.code}
+            onClick={() => setSelectedCategoryCode(cat.code)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer border ${
+              selectedCategoryCode === cat.code
+                ? 'bg-[#164B43] text-[#F8F5ED] border-[#164B43] dark:bg-[#8EAEA0] dark:text-[#111715]'
+                : 'border-[#222D2A]/12 dark:border-[#EDEAE2]/12 text-[#53615D] dark:text-[#B5C1BC] hover:border-[#164B43]'
+            }`}
+          >
+            {cat.regulated && <Lock className="w-3 h-3" />}
+            <span>{cat.label[locale]}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Services Grid / List */}
       {services.length === 0 ? (
         <div className="py-16 text-center border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl bg-[#FFFFFF] dark:bg-[#18201E]">
           <p className="text-sm text-[#53615D] dark:text-[#B5C1BC]">{t.common.empty}</p>
@@ -81,6 +157,8 @@ export const ExploreView: React.FC = () => {
             onClick={() => {
               setSearchQuery('');
               setFilterMode('all');
+              setSelectedCategoryCode('all');
+              setPriceFilter('all');
             }}
             className="mt-4 px-4 py-2 text-xs font-medium rounded-lg border border-[#222D2A]/20 dark:border-[#EDEAE2]/20 cursor-pointer"
           >
@@ -88,18 +166,42 @@ export const ExploreView: React.FC = () => {
           </button>
         </div>
       ) : (
-        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className={viewMode === 'grid' ? 'grid md:grid-cols-2 lg:grid-cols-3 gap-6' : 'space-y-3'}>
           {services.map((srv) => {
             const org = publicData?.organizations.find((o) => o.id === srv.organizationId);
+            const fav = isFavorite(`svc:${srv.id}`);
             return (
               <article
                 key={srv.id}
-                className="flex flex-col bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl overflow-hidden"
+                className={
+                  viewMode === 'grid'
+                    ? 'flex flex-col bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl overflow-hidden'
+                    : 'flex flex-col sm:flex-row bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl overflow-hidden'
+                }
               >
-                <MediaCard src={srv.imageUrl} alt={srv.name[locale]} title={srv.name[locale]} aspectClass="aspect-[4/3]" />
+                <div className={viewMode === 'grid' ? 'relative' : 'relative sm:w-56 shrink-0'}>
+                  <MediaCard
+                    src={srv.imageUrl}
+                    alt={srv.name[locale]}
+                    title={srv.name[locale]}
+                    aspectClass={viewMode === 'grid' ? 'aspect-[4/3]' : 'aspect-[4/3] sm:h-full'}
+                  />
+                  <button
+                    onClick={() => toggleFavorite(`svc:${srv.id}`)}
+                    aria-label={fav ? t.smp03.saved : t.smp03.save}
+                    className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-[#FFFFFF]/90 dark:bg-[#111715]/90 flex items-center justify-center border border-[#222D2A]/10 cursor-pointer"
+                  >
+                    <Heart className={`w-4 h-4 ${fav ? 'fill-[#9B3030] text-[#9B3030]' : 'text-[#222D2A] dark:text-[#EDEAE2]'}`} />
+                  </button>
+                </div>
                 <div className="p-5 flex flex-col flex-1">
                   <div className="text-xs text-[#6F7D79] dark:text-[#8B9A94] flex items-center gap-1.5 mb-2">
-                    <span className="truncate">{org?.name}</span>
+                    <button
+                      onClick={() => org && openProviderProfile(org.id)}
+                      className="truncate hover:text-[#164B43] dark:hover:text-[#8EAEA0] underline-offset-2 hover:underline cursor-pointer"
+                    >
+                      {org?.name}
+                    </button>
                     <span aria-hidden="true">·</span>
                     <span className="tabular-nums">{srv.durationMinutes} {t.sections.minutes}</span>
                     {org?.sponsored && (

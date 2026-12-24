@@ -21,6 +21,8 @@ export const Footer: React.FC = () => {
           <ul className="space-y-2 text-xs text-[#53615D] dark:text-[#B5C1BC]">
             <li><button onClick={() => { setActiveWorkspace('consumer'); setConsumerView('explore'); }} className="hover:underline cursor-pointer">{t.nav.explore}</button></li>
             <li><button onClick={() => { setActiveWorkspace('consumer'); setConsumerView('shop'); }} className="hover:underline cursor-pointer">{t.nav.shop}</button></li>
+            <li><button onClick={() => { setActiveWorkspace('consumer'); setConsumerView('academy'); }} className="hover:underline cursor-pointer">{t.nav.academy}</button></li>
+            <li><button onClick={() => { setActiveWorkspace('consumer'); setConsumerView('careers'); }} className="hover:underline cursor-pointer">{t.nav.careers}</button></li>
             <li><button onClick={() => { setActiveWorkspace('consumer'); setConsumerView('membership'); }} className="hover:underline cursor-pointer">{t.nav.membership}</button></li>
             <li><button onClick={() => { setActiveWorkspace('consumer'); setConsumerView('myLife'); }} className="hover:underline cursor-pointer">{t.nav.myLife}</button></li>
           </ul>
@@ -29,6 +31,8 @@ export const Footer: React.FC = () => {
         <div>
           <div className="font-semibold text-[#222D2A] dark:text-[#EDEAE2] mb-3">{t.footer.ecosystem}</div>
           <ul className="space-y-2 text-xs text-[#53615D] dark:text-[#B5C1BC]">
+            <li><button onClick={() => setActiveWorkspace('business')} className="hover:underline cursor-pointer">{t.nav.businessOs}</button></li>
+            <li><button onClick={() => setActiveWorkspace('training')} className="hover:underline cursor-pointer">{t.nav.trainingOs}</button></li>
             <li><button onClick={() => setActiveWorkspace('demo')} className="hover:underline cursor-pointer">{t.nav.demoCenter}</button></li>
             <li><button onClick={() => setConciergeOpen(true)} className="hover:underline cursor-pointer">{t.nav.concierge}</button></li>
           </ul>

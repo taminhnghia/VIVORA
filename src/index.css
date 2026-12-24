@@ -67,6 +67,22 @@
   --status-danger: #E38B85;
 }
 
+[data-density="compact"] {
+  --space-panel: 12px;
+  --space-row: 8px;
+  --font-table: 12px;
+}
+
+[data-density="comfortable"] {
+  --space-panel: 20px;
+  --space-row: 12px;
+  --font-table: 13px;
+}
+
+.vivora-fade {
+  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease, opacity 180ms ease;
+}
+
 html {
   font-family: var(--font-sans);
   background-color: var(--bg-canvas);

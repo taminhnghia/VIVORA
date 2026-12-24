@@ -3,6 +3,8 @@ import {
   Calendar,
   LayoutDashboard,
   Megaphone,
+  PanelLeftClose,
+  PanelLeftOpen,
   Receipt,
   Scissors,
   Settings,
@@ -13,6 +15,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { useApp } from '../context/AppContext.tsx';
 import { formatDate, formatNumber, formatVnd } from '../i18n/index.ts';
 import { PROMOTION_TEMPLATES_40 } from '../shared/masterData.ts';
+import { BUSINESS_NAV_5 } from '../shared/navigation.ts';
 import type {
   Appointment,
   Branch,
@@ -147,6 +150,8 @@ export const BusinessWorkspace: React.FC = () => {
     { id: 'settings', label: t.business.nav.settings, icon: Settings },
   ];
 
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
   const chartData = [
     { month: 'Jul', revenue: 18 },
     { month: 'Aug', revenue: 24 },
@@ -157,32 +162,56 @@ export const BusinessWorkspace: React.FC = () => {
   ];
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-8 pb-20 flex flex-col lg:flex-row gap-8">
-      {/* Sidebar */}
-      <aside className="lg:w-60 shrink-0">
-        <div className="mb-4 px-2">
-          <div className="text-xs text-[#6F7D79]">{data?.organizations[0]?.name ?? 'Organization'}</div>
-          <div className="font-display text-xl font-semibold text-[#164B43] dark:text-[#EDEAE2]">{t.business.title}</div>
+    <div className="max-w-[1440px] mx-auto px-4 md:px-6 py-6 pb-20 flex flex-col lg:flex-row gap-6">
+      {/* Collapsible 5-Group SMP 03 Sidebar */}
+      <aside className={`${sidebarCollapsed ? 'lg:w-14' : 'lg:w-[212px]'} shrink-0 transition-[width] duration-200`}>
+        <div className="mb-3 px-1 flex items-center justify-between gap-2">
+          {!sidebarCollapsed && (
+            <div className="min-w-0">
+              <div className="text-[11px] text-[#6F7D79] truncate">{data?.organizations[0]?.name ?? 'Organization'}</div>
+              <div className="font-display text-lg font-semibold text-[#164B43] dark:text-[#EDEAE2] truncate">{t.business.title}</div>
+            </div>
+          )}
+          <button
+            onClick={() => setSidebarCollapsed((c) => !c)}
+            aria-label={sidebarCollapsed ? t.smp03.expandSidebar : t.smp03.collapseSidebar}
+            title={sidebarCollapsed ? t.smp03.expandSidebar : t.smp03.collapseSidebar}
+            className="hidden lg:inline-flex p-1.5 rounded border border-[#222D2A]/12 dark:border-[#EDEAE2]/12 text-[#6F7D79] hover:text-[#164B43] dark:hover:text-[#EDEAE2] cursor-pointer shrink-0"
+          >
+            {sidebarCollapsed ? <PanelLeftOpen className="w-3.5 h-3.5" /> : <PanelLeftClose className="w-3.5 h-3.5" />}
+          </button>
         </div>
-        <nav className="flex lg:flex-col gap-1 overflow-x-auto pb-2 lg:pb-0">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = section === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => setSection(item.id)}
-                className={`flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                  active
-                    ? 'bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] font-medium'
-                    : 'text-[#53615D] dark:text-[#B5C1BC] hover:bg-[#EFEBE1] dark:hover:bg-[#18201E]'
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+        <nav className="flex lg:flex-col gap-3 overflow-x-auto pb-2 lg:pb-0">
+          {BUSINESS_NAV_5.map((group) => (
+            <div key={group.id} className="flex lg:flex-col gap-1 shrink-0">
+              {!sidebarCollapsed && (
+                <div className="hidden lg:block px-2.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#6F7D79]">
+                  {group.label[locale]}
+                </div>
+              )}
+              {group.items.map((item) => {
+                const match = navItems.find((n) => n.id === item.tab);
+                if (!match) return null;
+                const Icon = match.icon;
+                const active = section === match.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => setSection(match.id)}
+                    title={sidebarCollapsed ? match.label : undefined}
+                    className={`flex items-center gap-2.5 px-2.5 py-1.5 text-xs rounded-md whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] font-semibold'
+                        : 'text-[#53615D] dark:text-[#B5C1BC] hover:bg-[#EFEBE1] dark:hover:bg-[#18201E]'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    {!sidebarCollapsed && <span>{match.label}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
       </aside>
 

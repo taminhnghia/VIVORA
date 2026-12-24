@@ -8,8 +8,12 @@ import {
   resolveTier,
   verifyPassword,
 } from '../server/engines.ts';
+import QRCode from 'qrcode';
 import { createSeedDataset } from '../server/seed.ts';
+import { searchCatalog } from '../server/searchEngine.ts';
 import { DICTIONARIES } from '../src/i18n/index.ts';
+import { MAIN_CATEGORIES_8, normalizeSearchText } from '../src/shared/categories.ts';
+import { ADMIN_NAV_7, BUSINESS_NAV_5, MOBILE_NAV_5, MODULE_DIRECTORY, TRAINING_NAV_5 } from '../src/shared/navigation.ts';
 import {
   buildPublicCredentialView,
   createCredentialRecord,
@@ -283,6 +287,54 @@ test('education finance summary computes exact integer VND totals', () => {
   assert.equal(sum.scholarshipsVnd, 720_000);
   assert.equal(sum.instructorPayoutsVnd, 1_200_000);
   assert.equal(sum.netRevenueVnd, 4_780_000);
+});
+
+// 8. SMP 03 Category Architecture, Navigation, Universal Search & Real QR Tests
+test('C01-C08 category architecture maps all 36 IND codes without loss or duplication', () => {
+  assert.equal(MAIN_CATEGORIES_8.length, 8);
+  const mappedCodes = MAIN_CATEGORIES_8.flatMap((c) => c.industryCodes);
+  const uniqueMapped = new Set(mappedCodes);
+  assert.equal(mappedCodes.length, uniqueMapped.size);
+  for (const ind of INDUSTRIES_36) {
+    assert.equal(uniqueMapped.has(ind.code), true, `Missing mapping for ${ind.code}`);
+  }
+});
+
+test('universal search handles Vietnamese diacritics, excludes private data, and enforces workspace RBAC', () => {
+  assert.equal(normalizeSearchText('Chăm sóc da Đẹp'), 'cham soc da dep');
+  const vnRes = searchCatalog(seed, { query: 'cham soc da', locale: 'vi-VN', allowedWorkspaces: ['consumer', 'demo'] });
+  assert.ok(vnRes.groups.services.length > 0, 'Expected Vietnamese accent-insensitive service match');
+
+  const privDs = createSeedDataset();
+  privDs.careRoutines.push({
+    id: 'rt_priv_test',
+    userId: 'usr_demo_consumer',
+    dimension: 'mental',
+    title: 'ZXQPrivateTherapyNote991',
+    schedule: 'Daily',
+    completedToday: false,
+    archived: false,
+    createdAt: '2026-12-24T00:00:00Z',
+  });
+  const privRes = searchCatalog(privDs, { query: 'ZXQPrivateTherapyNote991', locale: 'vi-VN', allowedWorkspaces: ['consumer'] });
+  assert.equal(privRes.total, 0, 'Private care routines must never be indexed in universal search');
+
+  const adminCheck = searchCatalog(seed, { query: 'admin center', locale: 'en', allowedWorkspaces: ['consumer'] });
+  assert.equal(adminCheck.groups.modules.some((m) => m.targetWorkspace === 'admin'), false, 'Admin workspace must not leak to consumer');
+});
+
+test('centralized navigation engine matches SMP 03 group counts and mobile tab order', () => {
+  assert.equal(BUSINESS_NAV_5.length, 5);
+  assert.equal(TRAINING_NAV_5.length, 5);
+  assert.equal(ADMIN_NAV_7.length, 7);
+  assert.deepEqual(MOBILE_NAV_5.map((m) => m.id), ['home', 'explore', 'bookings', 'myLife', 'account']);
+  assert.ok(MODULE_DIRECTORY.length >= 10);
+});
+
+test('real ISO/IEC 18004 QR matrix generates valid scannable module grid for Vercel verify URL', () => {
+  const url = 'https://vivora-asia.vercel.app/?verify=VIV-CRED-2026-0001';
+  const qr = QRCode.create(url, { errorCorrectionLevel: 'M' });
+  assert.ok(qr.modules.size >= 21, 'QR code version 1+ must be at least 21x21 modules');
 });
 
 console.log(`\nAll ${passed} VIVORA verification tests passed.`);

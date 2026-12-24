@@ -93,6 +93,27 @@ interface AppContextValue {
   setConciergeOpen: (open: boolean) => void;
   searchQuery: string;
   setSearchQuery: (q: string) => void;
+  selectedCategoryCode: string;
+  setSelectedCategoryCode: (code: string) => void;
+  density: 'compact' | 'comfortable';
+  toggleDensity: () => void;
+  location: string;
+  setLocation: (loc: string) => void;
+  favorites: string[];
+  toggleFavorite: (id: string) => void;
+  isFavorite: (id: string) => boolean;
+  recentSearches: string[];
+  addRecentSearch: (q: string) => void;
+  clearRecentSearches: () => void;
+  recentModules: string[];
+  trackModuleVisit: (id: string) => void;
+  commandOpen: boolean;
+  setCommandOpen: (open: boolean) => void;
+  selectedProviderId: string | null;
+  openProviderProfile: (orgId: string) => void;
+  closeProviderProfile: () => void;
+  verifyDeepLink: string | null;
+  clearVerifyDeepLink: () => void;
   toasts: ToastMessage[];
   pushToast: (text: string, kind?: ToastMessage['kind']) => void;
   dismissToast: (id: string) => void;
@@ -104,6 +125,22 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 const LOCALE_STORAGE_KEY = 'vivora_locale_pref';
 const THEME_STORAGE_KEY = 'vivora_theme_pref';
+const DENSITY_STORAGE_KEY = 'vivora_density_pref';
+const LOCATION_STORAGE_KEY = 'vivora_location_pref';
+const FAVORITES_STORAGE_KEY = 'vivora_favorites_pref';
+const RECENT_SEARCH_KEY = 'vivora_recent_searches';
+const RECENT_MODULES_KEY = 'vivora_recent_modules';
+
+function readJsonList(key: string): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
 
 function readInitialLocale(): Locale {
   if (typeof window === 'undefined') return 'vi-VN';
@@ -122,11 +159,35 @@ function readInitialTheme(): 'light' | 'dark' {
   return 'light';
 }
 
+function readInitialDensity(): 'compact' | 'comfortable' {
+  if (typeof window === 'undefined') return 'compact';
+  const saved = window.localStorage.getItem(DENSITY_STORAGE_KEY);
+  return saved === 'comfortable' ? 'comfortable' : 'compact';
+}
+
+function readInitialDeepLink(): { view?: ConsumerView; verify?: string } {
+  if (typeof window === 'undefined') return {};
+  const params = new URLSearchParams(window.location.search);
+  const verify = params.get('verify')?.trim() || undefined;
+  const viewParam = params.get('view') as ConsumerView | null;
+  const validViews: ConsumerView[] = ['home', 'explore', 'shop', 'myLife', 'bookings', 'membership', 'academy', 'careers', 'account'];
+  if (verify) return { view: 'academy', verify };
+  if (viewParam && validViews.includes(viewParam)) return { view: viewParam };
+  return {};
+}
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const initialDeepLink = useMemo(() => readInitialDeepLink(), []);
   const [locale, setLocaleState] = useState<Locale>(readInitialLocale);
   const [theme, setTheme] = useState<'light' | 'dark'>(readInitialTheme);
-  const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceType>('consumer');
-  const [consumerView, setConsumerView] = useState<ConsumerView>('home');
+  const [density, setDensity] = useState<'compact' | 'comfortable'>(readInitialDensity);
+  const [location, setLocationState] = useState<string>(() => {
+    if (typeof window === 'undefined') return 'TP. Hồ Chí Minh';
+    return window.localStorage.getItem(LOCATION_STORAGE_KEY) || 'TP. Hồ Chí Minh';
+  });
+  const [activeWorkspace, setActiveWorkspaceState] = useState<WorkspaceType>('consumer');
+  const [consumerView, setConsumerViewState] = useState<ConsumerView>(initialDeepLink.view || 'home');
+  const [verifyDeepLink, setVerifyDeepLink] = useState<string | null>(initialDeepLink.verify || null);
 
   // Auth token stays strictly in React memory (never persisted to localStorage)
   const [token, setToken] = useState<string | null>(null);
@@ -143,11 +204,62 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [authOpen, setAuthOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [conciergeOpen, setConciergeOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategoryCode, setSelectedCategoryCode] = useState<string>('all');
+  const [favorites, setFavorites] = useState<string[]>(() => readJsonList(FAVORITES_STORAGE_KEY));
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => readJsonList(RECENT_SEARCH_KEY));
+  const [recentModules, setRecentModules] = useState<string[]>(() => readJsonList(RECENT_MODULES_KEY));
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [dataRevision, setDataRevision] = useState(0);
 
   const t = useMemo(() => getDictionary(locale), [locale]);
+
+  const setActiveWorkspace = useCallback((ws: WorkspaceType) => {
+    setActiveWorkspaceState(ws);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (ws === 'consumer') url.searchParams.delete('ws');
+      else url.searchParams.set('ws', ws);
+      window.history.pushState({ ws }, '', url.toString());
+    }
+  }, []);
+
+  const setConsumerView = useCallback((view: ConsumerView) => {
+    setConsumerViewState(view);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (view === 'home') url.searchParams.delete('view');
+      else url.searchParams.set('view', view);
+      url.searchParams.delete('ws');
+      window.history.pushState({ view }, '', url.toString());
+    }
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      const ws = params.get('ws') as WorkspaceType | null;
+      const view = params.get('view') as ConsumerView | null;
+      const verify = params.get('verify');
+      if (ws && ['consumer', 'business', 'training', 'admin', 'demo'].includes(ws)) {
+        setActiveWorkspaceState(ws);
+      } else {
+        setActiveWorkspaceState('consumer');
+      }
+      if (verify) {
+        setConsumerViewState('academy');
+        setVerifyDeepLink(verify);
+      } else if (view && ['home', 'explore', 'shop', 'myLife', 'bookings', 'membership', 'academy', 'careers', 'account'].includes(view)) {
+        setConsumerViewState(view);
+      } else {
+        setConsumerViewState('home');
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -163,6 +275,49 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     window.localStorage.setItem(THEME_STORAGE_KEY, theme);
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-density', density);
+    window.localStorage.setItem(DENSITY_STORAGE_KEY, density);
+  }, [density]);
+
+  const setLocation = useCallback((loc: string) => {
+    setLocationState(loc);
+    window.localStorage.setItem(LOCATION_STORAGE_KEY, loc);
+  }, []);
+
+  const toggleFavorite = useCallback((id: string) => {
+    setFavorites((prev) => {
+      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [id, ...prev].slice(0, 60);
+      window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
+  const isFavorite = useCallback((id: string) => favorites.includes(id), [favorites]);
+
+  const addRecentSearch = useCallback((q: string) => {
+    const trimmed = q.trim();
+    if (!trimmed) return;
+    setRecentSearches((prev) => {
+      const next = [trimmed, ...prev.filter((item) => item !== trimmed)].slice(0, 8);
+      window.localStorage.setItem(RECENT_SEARCH_KEY, JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
+  const clearRecentSearches = useCallback(() => {
+    setRecentSearches([]);
+    window.localStorage.removeItem(RECENT_SEARCH_KEY);
+  }, []);
+
+  const trackModuleVisit = useCallback((id: string) => {
+    setRecentModules((prev) => {
+      const next = [id, ...prev.filter((item) => item !== id)].slice(0, 6);
+      window.localStorage.setItem(RECENT_MODULES_KEY, JSON.stringify(next));
+      return next;
+    });
+  }, []);
 
   const pushToast = useCallback((text: string, kind: ToastMessage['kind'] = 'info') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -407,6 +562,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setConciergeOpen,
     searchQuery,
     setSearchQuery,
+    selectedCategoryCode,
+    setSelectedCategoryCode,
+    density,
+    toggleDensity: () => setDensity((prev) => (prev === 'compact' ? 'comfortable' : 'compact')),
+    location,
+    setLocation,
+    favorites,
+    toggleFavorite,
+    isFavorite,
+    recentSearches,
+    addRecentSearch,
+    clearRecentSearches,
+    recentModules,
+    trackModuleVisit,
+    commandOpen,
+    setCommandOpen,
+    selectedProviderId,
+    openProviderProfile: (orgId) => setSelectedProviderId(orgId),
+    closeProviderProfile: () => setSelectedProviderId(null),
+    verifyDeepLink,
+    clearVerifyDeepLink: () => setVerifyDeepLink(null),
     toasts,
     pushToast,
     dismissToast,

@@ -17,6 +17,8 @@ import {
   verifyPassword,
 } from './server/engines.ts';
 import { registerEducationRoutes } from './server/educationRoutes.ts';
+import { searchCatalog } from './server/searchEngine.ts';
+import { MAIN_CATEGORIES_8 } from './src/shared/categories.ts';
 import { ALL_ROLES_REGISTRY } from './src/shared/masterData.ts';
 import type {
   Appointment,
@@ -1302,6 +1304,32 @@ app.post('/api/ai/concierge', async (req, res) => {
       reply: buildGuidedFallback(message, locale, ds),
     });
   }
+});
+
+// --- SMP 03 Categories & Universal Intelligent Search ---
+app.get('/api/categories', (_req, res) => {
+  res.json({ categories: MAIN_CATEGORIES_8 });
+});
+
+app.get('/api/search', (req, res) => {
+  const session = readSession(req);
+  const ds = getDatasetForSession(session);
+  const allowedWorkspaces: WorkspaceType[] = session
+    ? getUserPermissions(ds, session.userId).workspaces
+    : DEMO_LOGIN_ENABLED
+      ? ['consumer', 'demo']
+      : ['consumer'];
+  const q = typeof req.query.q === 'string' ? req.query.q : '';
+  const locale = typeof req.query.locale === 'string' ? req.query.locale : 'vi-VN';
+  const categoryCode = typeof req.query.category === 'string' ? req.query.category : undefined;
+  const result = searchCatalog(ds, {
+    query: q,
+    locale,
+    categoryCode,
+    allowedWorkspaces,
+    limitPerGroup: 6,
+  });
+  res.json(result);
 });
 
 // --- Extension 37 Education, Credential & Career Routes ---

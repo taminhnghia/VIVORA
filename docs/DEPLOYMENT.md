@@ -1,20 +1,24 @@
-# VIVORA Deployment Guide (Demo & Official)
+# VIVORA Deployment Guide
 
-## Environment Matrix
+## Production Domain
+- **Target Vercel URL**: `https://vivora-asia.vercel.app/`
+- **Canonical URLs**: Configured in `index.html`, `public/robots.txt`, `public/sitemap.xml`, and QR verification links (`https://vivora-asia.vercel.app/?verify=<credentialCode>`).
+- **Vercel Config (`vercel.json`)**: Builds Vite SPA (`dist/`), adds security headers (`nosniff`, `SAMEORIGIN`, `strict-origin-when-cross-origin`), and rewrites non-`/api/*` routes to `/index.html`.
 
-| Variable | `vivora-demo` | `vivora` (Official) |
-| --- | --- | --- |
-| `APP_MODE` | `demo` | `official` |
-| `DEMO_LOGIN_ENABLED` | `true` | `false` |
-| `DEMO_RESET_ENABLED` | `true` | `false` |
-| `PAYMENT_MODE` | `sandbox` | `disabled_pending_verification` |
-| `OUTBOUND_NOTIFICATION_MODE` | `disabled` | configured provider |
+## Environment Variables (No Secrets in Client)
+- `APP_MODE`: `demo` (default) or `official`
+- `DEMO_LOGIN_ENABLED`: `false` in `official` production
+- `DEMO_RESET_ENABLED`: `false` in `official` production
+- `GEMINI_API_KEY`: Server-side only for AI Concierge / Learning Assistant
+- `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`: Required before enabling persistent Official mode
 
-## Setup Steps
+## Database Migrations
+Apply `supabase/migrations/001_initial_schema.sql` and `supabase/migrations/002_education_ecosystem.sql` against PostgreSQL/Supabase before switching to `APP_MODE=official`.
 
-1. Create two independent Supabase projects: `vivora-demo` and `vivora-official`.
-2. Run `supabase/migrations/001_initial_schema.sql` followed by `supabase/migrations/002_education_ecosystem.sql` against both databases.
-3. Configure `.env` variables in hosting (`develop` branch → `vivora-demo`, `main` branch → `vivora`). Note: because the app runs an Express server (`tsx server.ts`) with Vite middleware in dev and static `dist/` in prod, host on Node/Cloud Run/Container platforms or wrap Express routes as serverless handlers for Vercel.
-4. Set `GEMINI_API_KEY` server-side in Secrets / Environment Variables (never expose via `VITE_` or `NEXT_PUBLIC_`).
-5. Verify `/api/health` confirms expected `appMode`, `demoLoginEnabled`, and `paymentMode`.
-6. Complete legal/clinical review before unlocking regulated industries, regulated professional credentials, or paid subscription Passes.
+## Local / Node Build & Run
+```bash
+npm install
+npm run build
+npx tsx tests/run_tests.ts
+npm start
+```

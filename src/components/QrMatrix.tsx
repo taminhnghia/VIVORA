@@ -1,54 +1,65 @@
-import React from 'react';
+import React, { useMemo } from 'react';
+import QRCode from 'qrcode';
 
 /**
- * Deterministic inline SVG matrix for offline-safe QR credential display.
- * Encodes a stable visual pattern derived from the credential's SHA-256 qrToken.
+ * Genuine ISO/IEC 18004 machine-readable QR code component rendered strictly via React JSX SVG rects
+ * (no dangerouslySetInnerHTML). Encodes the full verification URL when provided (or falls back to
+ * https://vivora-asia.vercel.app/?verify=<token>).
  */
-export const QrMatrix: React.FC<{ token: string; size?: number }> = ({ token, size = 104 }) => {
-  const cells = 15;
-  const rects: React.ReactElement[] = [];
+export const QrMatrix: React.FC<{
+  token: string;
+  verifyUrl?: string;
+  size?: number;
+}> = ({ token, verifyUrl, size = 128 }) => {
+  const payload = verifyUrl || `https://vivora-asia.vercel.app/?verify=${encodeURIComponent(token)}`;
 
-  const isFinder = (r: number, c: number) => {
-    const inBox = (br: number, bc: number) => r >= br && r < br + 5 && c >= bc && c < bc + 5;
-    if (inBox(0, 0) || inBox(0, cells - 5) || inBox(cells - 5, 0)) {
-      const lr = r < 5 ? r : r - (cells - 5);
-      const lc = c < 5 ? c : c - (cells - 5);
-      const border = lr === 0 || lr === 4 || lc === 0 || lc === 4;
-      const center = lr === 2 && lc === 2;
-      return border || center;
+  const matrix = useMemo(() => {
+    try {
+      const qr = QRCode.create(payload, { errorCorrectionLevel: 'M' });
+      const count = qr.modules.size;
+      const rects: { x: number; y: number }[] = [];
+      for (let r = 0; r < count; r++) {
+        for (let c = 0; c < count; c++) {
+          if (qr.modules.get(r, c)) {
+            rects.push({ x: c, y: r });
+          }
+        }
+      }
+      return { count, rects };
+    } catch {
+      return { count: 1, rects: [] };
     }
-    return null;
-  };
+  }, [payload]);
 
-  for (let r = 0; r < cells; r++) {
-    for (let c = 0; c < cells; c++) {
-      const f = isFinder(r, c);
-      let on = false;
-      if (f !== null) {
-        on = f;
-      } else {
-        const ch = token.charCodeAt((r * cells + c) % Math.max(1, token.length)) || 0;
-        on = ((ch + r * 3 + c * 7) % 2) === 0;
-      }
-      if (on) {
-        rects.push(<rect key={`${r}-${c}`} x={c} y={r} width={1} height={1} />);
-      }
-    }
-  }
+  const quietZone = 2;
+  const viewSize = matrix.count + quietZone * 2;
 
   return (
     <div
-      className="inline-block bg-white p-2 rounded border border-[#222D2A]/15"
-      aria-label={`QR verification code ${token.slice(0, 8)}`}
+      className="inline-block bg-white p-1.5 rounded border border-[#222D2A]/15"
+      aria-label={`Scannable QR verification code for ${token}`}
+      title={payload}
     >
       <svg
         width={size}
         height={size}
-        viewBox={`0 0 ${cells} ${cells}`}
-        className="fill-[#164B43]"
+        viewBox={`0 0 ${viewSize} ${viewSize}`}
+        shapeRendering="crispEdges"
+        className="block"
         role="img"
       >
-        {rects}
+        <rect x={0} y={0} width={viewSize} height={viewSize} fill="#FFFFFF" />
+        <g fill="#164B43">
+          {matrix.rects.map((cell) => (
+            <rect
+              key={`${cell.x}-${cell.y}`}
+              x={cell.x + quietZone}
+              y={cell.y + quietZone}
+              width={1}
+              height={1}
+            />
+          ))}
+        </g>
       </svg>
     </div>
   );

@@ -6,6 +6,8 @@ import {
   CheckSquare,
   Download,
   LayoutDashboard,
+  PanelLeftClose,
+  PanelLeftOpen,
   ShieldAlert,
   Wallet,
 } from 'lucide-react';
@@ -13,6 +15,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useApp } from '../context/AppContext.tsx';
 import { formatVnd } from '../i18n/index.ts';
+import { TRAINING_NAV_5 } from '../shared/navigation.ts';
 import type {
   AttendanceRecord,
   CareerListing,
@@ -46,6 +49,7 @@ interface TrainingOverview {
 export const TrainingOsWorkspace: React.FC = () => {
   const { locale, t, apiFetch, pushToast, dataRevision } = useApp();
   const [tab, setTab] = useState<'overview' | 'courses' | 'attendance' | 'assessments' | 'credentials' | 'finance' | 'careers'>('overview');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [data, setData] = useState<TrainingOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -181,30 +185,53 @@ export const TrainingOsWorkspace: React.FC = () => {
 
   return (
     <div className="max-w-[1440px] mx-auto flex flex-col md:flex-row min-h-[calc(100vh-140px)]">
-      {/* Compact 204px Desktop Sidebar */}
-      <aside className="w-full md:w-[204px] shrink-0 border-b md:border-b-0 md:border-r border-[#222D2A]/12 dark:border-[#EDEAE2]/12 bg-[#EFEBE1]/50 dark:bg-[#18201E] p-3">
-        <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#164B43] dark:text-[#8EAEA0] px-2.5 pb-2">
-          {t.academy.trainingTitle}
+      {/* Compact Collapsible 5-Group SMP 03 Sidebar */}
+      <aside className={`w-full ${sidebarCollapsed ? 'md:w-14' : 'md:w-[212px]'} shrink-0 border-b md:border-b-0 md:border-r border-[#222D2A]/12 dark:border-[#EDEAE2]/12 bg-[#EFEBE1]/50 dark:bg-[#18201E] p-3 transition-[width] duration-200`}>
+        <div className="flex items-center justify-between gap-2 px-1 pb-2.5">
+          {!sidebarCollapsed && (
+            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#164B43] dark:text-[#8EAEA0] truncate">
+              {t.academy.trainingTitle}
+            </div>
+          )}
+          <button
+            onClick={() => setSidebarCollapsed((c) => !c)}
+            aria-label={sidebarCollapsed ? t.smp03.expandSidebar : t.smp03.collapseSidebar}
+            className="hidden md:inline-flex p-1 rounded border border-[#222D2A]/12 dark:border-[#EDEAE2]/12 text-[#6F7D79] hover:text-[#164B43] dark:hover:text-[#EDEAE2] cursor-pointer shrink-0"
+          >
+            {sidebarCollapsed ? <PanelLeftOpen className="w-3.5 h-3.5" /> : <PanelLeftClose className="w-3.5 h-3.5" />}
+          </button>
         </div>
-        <nav className="flex md:flex-col gap-1 overflow-x-auto">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => setTab(item.id)}
-                className={`flex items-center gap-2 px-2.5 py-2 text-xs rounded whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                  active
-                    ? 'bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] font-semibold'
-                    : 'text-[#53615D] dark:text-[#B5C1BC] hover:bg-[#FFFFFF] dark:hover:bg-[#202A27]'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+        <nav className="flex md:flex-col gap-3 overflow-x-auto">
+          {TRAINING_NAV_5.map((group) => (
+            <div key={group.id} className="flex md:flex-col gap-1 shrink-0">
+              {!sidebarCollapsed && (
+                <div className="hidden md:block px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#6F7D79]">
+                  {group.label[locale]}
+                </div>
+              )}
+              {group.items.map((item) => {
+                const match = navItems.find((n) => n.id === item.tab);
+                if (!match) return null;
+                const Icon = match.icon;
+                const active = tab === match.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => setTab(match.id)}
+                    title={sidebarCollapsed ? match.label : undefined}
+                    className={`flex items-center gap-2 px-2.5 py-1.5 text-xs rounded whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] font-semibold'
+                        : 'text-[#53615D] dark:text-[#B5C1BC] hover:bg-[#FFFFFF] dark:hover:bg-[#202A27]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    {!sidebarCollapsed && <span>{match.label}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
       </aside>
 

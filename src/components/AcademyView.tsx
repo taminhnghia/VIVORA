@@ -2,6 +2,7 @@ import {
   Award,
   BookOpen,
   CheckCircle2,
+  Copy,
   GraduationCap,
   Lock,
   MessageSquare,
@@ -51,8 +52,8 @@ interface PublicCredentialView {
 }
 
 export const AcademyView: React.FC = () => {
-  const { locale, t, user, apiFetch, setAuthOpen, pushToast, setConsumerView, dataRevision, bumpRevision } = useApp();
-  const [tab, setTab] = useState<'catalog' | 'myLearning' | 'verify' | 'scholarships'>('catalog');
+  const { locale, t, user, apiFetch, setAuthOpen, pushToast, setConsumerView, dataRevision, bumpRevision, verifyDeepLink, clearVerifyDeepLink } = useApp();
+  const [tab, setTab] = useState<'catalog' | 'myLearning' | 'verify' | 'scholarships'>(verifyDeepLink ? 'verify' : 'catalog');
   const [modelFilter, setModelFilter] = useState<'all' | EducationModel>('all');
   const [academyFilter, setAcademyFilter] = useState<string>('all');
   const [catalog, setCatalog] = useState<CatalogPayload | null>(null);
@@ -106,6 +107,24 @@ export const AcademyView: React.FC = () => {
   useEffect(() => {
     if (tab === 'myLearning') void loadMyLearning();
   }, [tab, loadMyLearning, dataRevision]);
+
+  useEffect(() => {
+    if (!verifyDeepLink) return;
+    setTab('verify');
+    setVerifyCode(verifyDeepLink);
+    apiFetch<PublicCredentialView>(`/api/credentials/verify/${encodeURIComponent(verifyDeepLink)}`)
+      .then((res) => {
+        setVerifiedCred(res);
+        setVerifyError(null);
+      })
+      .catch(() => {
+        setVerifiedCred(null);
+        setVerifyError('CREDENTIAL_NOT_FOUND');
+      })
+      .finally(() => {
+        clearVerifyDeepLink();
+      });
+  }, [apiFetch, clearVerifyDeepLink, verifyDeepLink]);
 
   const filteredCourses = (catalog?.courses ?? []).filter((c) => {
     if (modelFilter !== 'all' && c.model !== modelFilter) return false;
@@ -672,7 +691,27 @@ export const AcademyView: React.FC = () => {
                 </div>
               )}
               <div className="flex flex-col sm:flex-row gap-5">
-                <QrMatrix token={verifiedCred.qrToken} />
+                <div className="shrink-0 space-y-2">
+                  <QrMatrix
+                    token={verifiedCred.qrToken}
+                    verifyUrl={`https://vivora-asia.vercel.app/?verify=${encodeURIComponent(verifiedCred.credentialCode)}`}
+                    size={132}
+                  />
+                  <button
+                    onClick={() => {
+                      const url = `https://vivora-asia.vercel.app/?verify=${encodeURIComponent(verifiedCred.credentialCode)}`;
+                      navigator.clipboard?.writeText(url).catch(() => undefined);
+                      pushToast(t.common.copied, 'success');
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-1 px-2 py-1 rounded border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 text-[11px] hover:border-[#164B43] cursor-pointer"
+                  >
+                    <Copy className="w-3 h-3" />
+                    {t.smp03.copyVerifyLink}
+                  </button>
+                  <p className="text-[10px] text-[#6F7D79] max-w-[144px] leading-snug">
+                    {t.smp03.qrScanHint}
+                  </p>
+                </div>
                 <div className="flex-1 space-y-1.5 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-sm font-semibold">{verifiedCred.credentialCode}</span>

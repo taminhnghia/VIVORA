@@ -1,4 +1,4 @@
-import { Archive, Check, Copy, Download, Shield, UserPlus } from 'lucide-react';
+import { Archive, Check, Copy, Download, GraduationCap, Heart, Shield, UserPlus } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext.tsx';
 import { formatDate, formatNumber, formatVnd } from '../i18n/index.ts';
@@ -31,9 +31,15 @@ export const MyLifeView: React.FC = () => {
     pushToast,
     logout,
     dataRevision,
+    favorites,
+    toggleFavorite,
+    publicData,
+    setConsumerView,
+    openBooking,
+    addToCart,
   } = useApp();
 
-  const [tab, setTab] = useState<'routines' | 'family' | 'rewards' | 'passport' | 'privacy' | 'profile'>('routines');
+  const [tab, setTab] = useState<'routines' | 'saved' | 'family' | 'rewards' | 'passport' | 'privacy' | 'profile'>('routines');
   const [data, setData] = useState<MyLifePayload | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -186,7 +192,7 @@ export const MyLifeView: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-1 p-1 bg-[#EFEBE1] dark:bg-[#18201E] rounded-lg overflow-x-auto">
-          {(['routines', 'family', 'rewards', 'passport', 'privacy', 'profile'] as const).map((k) => (
+          {(['routines', 'saved', 'family', 'rewards', 'passport', 'privacy', 'profile'] as const).map((k) => (
             <button
               key={k}
               onClick={() => setTab(k)}
@@ -196,7 +202,11 @@ export const MyLifeView: React.FC = () => {
                   : 'text-[#53615D] dark:text-[#B5C1BC]'
               }`}
             >
-              {k === 'passport' ? t.academy.passportTitle : t.myLife.tabs[k]}
+              {k === 'passport'
+                ? t.academy.passportTitle
+                : k === 'saved'
+                  ? `${t.smp03.saved} (${favorites.length})`
+                  : t.myLife.tabs[k]}
             </button>
           ))}
         </div>
@@ -206,6 +216,94 @@ export const MyLifeView: React.FC = () => {
         <div className="py-12 text-sm text-[#6F7D79]">{t.common.loading}</div>
       ) : (
         <>
+          {tab === 'saved' && (
+            <div className="grid lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-8 space-y-6">
+                <div className="space-y-2.5">
+                  <h2 className="text-sm font-semibold text-[#222D2A] dark:text-[#EDEAE2]">
+                    {t.smp03.savedServices}
+                  </h2>
+                  {favorites.filter((f) => f.startsWith('svc:')).length === 0 ? (
+                    <p className="text-xs text-[#6F7D79] p-4 rounded-xl border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 bg-[#FFFFFF] dark:bg-[#18201E]">
+                      {t.smp03.savedEmpty}
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-[#222D2A]/10 dark:divide-[#EDEAE2]/10 rounded-xl border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 bg-[#FFFFFF] dark:bg-[#18201E] overflow-hidden">
+                      {(publicData?.services ?? [])
+                        .filter((s) => favorites.includes(`svc:${s.id}`))
+                        .map((s) => (
+                          <div key={s.id} className="p-4 flex items-center justify-between gap-3">
+                            <div>
+                              <p className="text-sm font-semibold text-[#222D2A] dark:text-[#EDEAE2]">{s.name[locale]}</p>
+                              <p className="text-xs text-[#6F7D79] tabular-nums">{s.durationMinutes} {t.sections.minutes} · {formatVnd(s.priceVnd, locale)}</p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button onClick={() => toggleFavorite(`svc:${s.id}`)} aria-label={t.smp03.saved} className="p-2 cursor-pointer">
+                                <Heart className="w-4 h-4 fill-[#9B3030] text-[#9B3030]" />
+                              </button>
+                              <button onClick={() => openBooking(s)} className="px-3 py-1.5 rounded-md bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] text-xs font-semibold cursor-pointer">
+                                {t.sections.bookNow}
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-2.5">
+                  <h2 className="text-sm font-semibold text-[#222D2A] dark:text-[#EDEAE2]">
+                    {t.smp03.savedProducts}
+                  </h2>
+                  {favorites.filter((f) => f.startsWith('prod:')).length === 0 ? (
+                    <p className="text-xs text-[#6F7D79] p-4 rounded-xl border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 bg-[#FFFFFF] dark:bg-[#18201E]">
+                      {t.smp03.savedEmpty}
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-[#222D2A]/10 dark:divide-[#EDEAE2]/10 rounded-xl border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 bg-[#FFFFFF] dark:bg-[#18201E] overflow-hidden">
+                      {(publicData?.products ?? [])
+                        .filter((p) => favorites.includes(`prod:${p.id}`))
+                        .map((p) => (
+                          <div key={p.id} className="p-4 flex items-center justify-between gap-3">
+                            <div>
+                              <p className="text-sm font-semibold text-[#222D2A] dark:text-[#EDEAE2]">{p.name[locale]}</p>
+                              <p className="text-xs text-[#6F7D79] tabular-nums">{p.brand} · {formatVnd(p.priceVnd, locale)}</p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button onClick={() => toggleFavorite(`prod:${p.id}`)} aria-label={t.smp03.saved} className="p-2 cursor-pointer">
+                                <Heart className="w-4 h-4 fill-[#9B3030] text-[#9B3030]" />
+                              </button>
+                              <button onClick={() => addToCart(p)} className="px-3 py-1.5 rounded-md border border-[#164B43] text-[#164B43] dark:border-[#8EAEA0] dark:text-[#8EAEA0] text-xs font-semibold cursor-pointer">
+                                {t.sections.addToCart}
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="lg:col-span-4 space-y-3">
+                <div className="p-5 rounded-xl border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 bg-[#EFEBE1]/60 dark:bg-[#18201E] space-y-3">
+                  <div className="flex items-center gap-2 text-[#164B43] dark:text-[#8EAEA0]">
+                    <GraduationCap className="w-4 h-4" />
+                    <h3 className="text-sm font-semibold">{t.smp03.learningSummary}</h3>
+                  </div>
+                  <p className="text-xs text-[#53615D] dark:text-[#B5C1BC] leading-relaxed">
+                    {t.academy.subtitle}
+                  </p>
+                  <button
+                    onClick={() => setConsumerView('academy')}
+                    className="w-full py-2 rounded-md bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] text-xs font-semibold cursor-pointer"
+                  >
+                    {t.academy.tabs.myLearning}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {tab === 'routines' && (
             <div className="grid lg:grid-cols-12 gap-8">
               <div className="lg:col-span-4">

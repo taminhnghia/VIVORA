@@ -8,8 +8,10 @@ import {
   Home,
   MessageSquare,
   Moon,
+  Search,
   ShieldCheck,
   ShoppingBag,
+  SlidersHorizontal,
   Sparkles,
   Sun,
   User,
@@ -17,6 +19,7 @@ import {
 import React from 'react';
 import { useApp, type ConsumerView } from '../context/AppContext.tsx';
 import { SUPPORTED_LOCALES } from '../shared/masterData.ts';
+import { CONSUMER_NAV_5, MOBILE_NAV_5 } from '../shared/navigation.ts';
 import type { Locale, WorkspaceType } from '../shared/types.ts';
 
 export const Header: React.FC = () => {
@@ -37,17 +40,17 @@ export const Header: React.FC = () => {
     setAuthOpen,
     setCartOpen,
     setConciergeOpen,
+    setCommandOpen,
+    density,
+    toggleDensity,
   } = useApp();
 
   const cartCount = cart.reduce((sum, line) => sum + line.qty, 0);
 
-  const navLinks: { id: ConsumerView; label: string }[] = [
-    { id: 'explore', label: t.nav.explore },
-    { id: 'shop', label: t.nav.shop },
-    { id: 'academy', label: t.nav.academy },
-    { id: 'myLife', label: t.nav.myLife },
-    { id: 'bookings', label: t.nav.bookings },
-  ];
+  const navLinks: { id: ConsumerView; label: string }[] = CONSUMER_NAV_5.map((item) => ({
+    id: item.id,
+    label: t.nav[item.labelKey],
+  }));
 
   const handleNavClick = (id: ConsumerView) => {
     setActiveWorkspace('consumer');
@@ -174,7 +177,26 @@ export const Header: React.FC = () => {
             </button>
           </div>
 
-          <div className="flex items-center gap-4 text-[#53615D] dark:text-[#B5C1BC] shrink-0">
+          <div className="flex items-center gap-3 text-[#53615D] dark:text-[#B5C1BC] shrink-0">
+            <button
+              onClick={() => setCommandOpen(true)}
+              aria-label={t.smp03.searchTrigger}
+              className="flex items-center gap-1.5 px-2 py-0.5 rounded border border-[#222D2A]/12 dark:border-[#EDEAE2]/15 bg-[#FFFFFF] dark:bg-[#111715] hover:border-[#164B43] dark:hover:border-[#8EAEA0] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Search className="w-3 h-3" aria-hidden="true" />
+              <span className="text-[11px]">{t.common.search}</span>
+              <span className="text-[10px] font-mono opacity-65">⌘K</span>
+            </button>
+
+            <button
+              onClick={toggleDensity}
+              title={density === 'compact' ? t.smp03.densityComfortable : t.smp03.densityCompact}
+              className="flex items-center gap-1 hover:text-[#164B43] dark:hover:text-[#EDEAE2] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden lg:inline">{density === 'compact' ? t.smp03.densityCompact : t.smp03.densityComfortable}</span>
+            </button>
+
             <button
               onClick={() => setConciergeOpen(true)}
               className="flex items-center gap-1 hover:text-[#164B43] dark:hover:text-[#EDEAE2] whitespace-nowrap shrink-0 cursor-pointer"
@@ -224,13 +246,18 @@ export const Header: React.FC = () => {
 export const MobileBottomNav: React.FC = () => {
   const { t, consumerView, setConsumerView, activeWorkspace, setActiveWorkspace } = useApp();
 
-  const items: { id: ConsumerView; label: string; icon: React.ElementType }[] = [
-    { id: 'home', label: t.nav.home, icon: Home },
-    { id: 'explore', label: t.nav.explore, icon: Compass },
-    { id: 'myLife', label: t.nav.myLife, icon: Heart },
-    { id: 'bookings', label: t.nav.bookings, icon: Calendar },
-    { id: 'account', label: t.nav.account, icon: User },
-  ];
+  const iconMap = {
+    home: Home,
+    compass: Compass,
+    calendar: Calendar,
+    heart: Heart,
+    user: User,
+  };
+  const items = MOBILE_NAV_5.map((item) => ({
+    id: item.id,
+    label: t.nav[item.labelKey],
+    icon: iconMap[item.icon],
+  }));
 
   return (
     <nav

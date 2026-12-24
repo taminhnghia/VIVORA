@@ -4,6 +4,8 @@ import {
   Database,
   Flag,
   LayoutDashboard,
+  PanelLeftClose,
+  PanelLeftOpen,
   Server,
   ShieldCheck,
 } from 'lucide-react';
@@ -16,6 +18,7 @@ import {
   MASTER_DATA_DOMAINS_30,
   ROLES_36,
 } from '../shared/masterData.ts';
+import { ADMIN_NAV_7 } from '../shared/navigation.ts';
 import type {
   AuditLog,
   FeatureFlag,
@@ -39,6 +42,7 @@ type AdminSection = 'overview' | 'verification' | 'masterData' | 'flags' | 'audi
 export const AdminWorkspace: React.FC = () => {
   const { locale, t, apiFetch, setActiveWorkspace, resetDemoSession, pushToast, dataRevision, bumpRevision } = useApp();
   const [section, setSection] = useState<AdminSection>('overview');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [data, setData] = useState<AdminPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -98,30 +102,54 @@ export const AdminWorkspace: React.FC = () => {
   ];
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-8 pb-20 flex flex-col lg:flex-row gap-8">
-      <aside className="lg:w-60 shrink-0">
-        <div className="mb-4 px-2">
-          <div className="font-display text-xl font-semibold text-[#164B43] dark:text-[#EDEAE2]">{t.admin.title}</div>
-          <p className="text-[11px] text-[#6F7D79] mt-1">{t.admin.healthPrivacyNote}</p>
+    <div className="max-w-[1440px] mx-auto px-4 md:px-6 py-6 pb-20 flex flex-col lg:flex-row gap-6">
+      <aside className={`${sidebarCollapsed ? 'lg:w-14' : 'lg:w-[216px]'} shrink-0 transition-[width] duration-200`}>
+        <div className="mb-3 px-1 flex items-start justify-between gap-2">
+          {!sidebarCollapsed && (
+            <div className="min-w-0">
+              <div className="font-display text-lg font-semibold text-[#164B43] dark:text-[#EDEAE2] truncate">{t.admin.title}</div>
+              <p className="text-[11px] text-[#6F7D79] mt-0.5 line-clamp-2">{t.admin.healthPrivacyNote}</p>
+            </div>
+          )}
+          <button
+            onClick={() => setSidebarCollapsed((c) => !c)}
+            aria-label={sidebarCollapsed ? t.smp03.expandSidebar : t.smp03.collapseSidebar}
+            className="hidden lg:inline-flex p-1.5 rounded border border-[#222D2A]/12 dark:border-[#EDEAE2]/12 text-[#6F7D79] hover:text-[#164B43] dark:hover:text-[#EDEAE2] cursor-pointer shrink-0"
+          >
+            {sidebarCollapsed ? <PanelLeftOpen className="w-3.5 h-3.5" /> : <PanelLeftClose className="w-3.5 h-3.5" />}
+          </button>
         </div>
-        <nav className="flex lg:flex-col gap-1 overflow-x-auto pb-2 lg:pb-0">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                onClick={() => setSection(item.id)}
-                className={`flex items-center gap-2.5 px-3 py-2 text-sm rounded-lg whitespace-nowrap shrink-0 cursor-pointer ${
-                  section === item.id
-                    ? 'bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] font-medium'
-                    : 'text-[#53615D] dark:text-[#B5C1BC] hover:bg-[#EFEBE1] dark:hover:bg-[#18201E]'
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+        <nav className="flex lg:flex-col gap-2.5 overflow-x-auto pb-2 lg:pb-0">
+          {ADMIN_NAV_7.map((group) => (
+            <div key={group.id} className="flex lg:flex-col gap-0.5 shrink-0">
+              {!sidebarCollapsed && (
+                <div className="hidden lg:block px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#6F7D79]">
+                  {group.label[locale]}
+                </div>
+              )}
+              {group.items.map((item) => {
+                const match = navItems.find((n) => n.id === item.tab);
+                if (!match) return null;
+                const Icon = match.icon;
+                const active = section === match.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => setSection(match.id)}
+                    title={sidebarCollapsed ? match.label : undefined}
+                    className={`flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-md whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] font-semibold'
+                        : 'text-[#53615D] dark:text-[#B5C1BC] hover:bg-[#EFEBE1] dark:hover:bg-[#18201E]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    {!sidebarCollapsed && <span>{match.label}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
       </aside>
 

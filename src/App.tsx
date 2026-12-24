@@ -9,6 +9,7 @@ import {
   ConciergeDrawer,
 } from './components/BookingsAndModals.tsx';
 import { BusinessWorkspace } from './components/BusinessWorkspace.tsx';
+import { CommandSearchModal } from './components/CommandSearchModal.tsx';
 import { ConsumerHome } from './components/ConsumerHome.tsx';
 import { DemoCenter } from './components/DemoCenter.tsx';
 import { ExploreView, MembershipView, ShopView } from './components/ExploreShopViews.tsx';
@@ -17,6 +18,7 @@ import { Header, MobileBottomNav } from './components/Header.tsx';
 import { AcademyView } from './components/AcademyView.tsx';
 import { CareersView } from './components/CareersView.tsx';
 import { MyLifeView } from './components/MyLifeView.tsx';
+import { ProviderProfileModal } from './components/ProviderProfileModal.tsx';
 import { TrainingOsWorkspace } from './components/TrainingOsWorkspace.tsx';
 import { AppProvider, useApp } from './context/AppContext.tsx';
 
@@ -103,6 +105,8 @@ const AppShell: React.FC = () => {
       <CartDrawer />
       <AuthModal />
       <ConciergeDrawer />
+      <CommandSearchModal />
+      <ProviderProfileModal />
       <ToastRack />
     </div>
   );
