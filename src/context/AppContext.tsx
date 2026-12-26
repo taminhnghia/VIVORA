@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import type { SharePayload } from '../components/SocialShareModal.tsx';
 import { getDictionary, type TranslationDict } from '../i18n/index.ts';
 import type {
   ArticleItem,
@@ -116,6 +117,9 @@ interface AppContextValue {
   selectedProviderId: string | null;
   openProviderProfile: (orgId: string) => void;
   closeProviderProfile: () => void;
+  sharePayload: SharePayload | null;
+  openShare: (payload: SharePayload) => void;
+  closeShare: () => void;
   verifyDeepLink: string | null;
   clearVerifyDeepLink: () => void;
   toasts: ToastMessage[];
@@ -214,6 +218,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [conciergeOpen, setConciergeOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null);
+  const [sharePayload, setSharePayload] = useState<SharePayload | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategoryCode, setSelectedCategoryCode] = useState<string>('all');
   const [favorites, setFavorites] = useState<string[]>(() => readJsonList(FAVORITES_STORAGE_KEY));
@@ -629,6 +634,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     selectedProviderId,
     openProviderProfile: (orgId) => setSelectedProviderId(orgId),
     closeProviderProfile: () => setSelectedProviderId(null),
+    sharePayload,
+    openShare: (payload) => setSharePayload(payload),
+    closeShare: () => setSharePayload(null),
     verifyDeepLink,
     clearVerifyDeepLink: () => setVerifyDeepLink(null),
     toasts,

@@ -1,19 +1,36 @@
 import React from 'react';
 import { useApp } from '../context/AppContext.tsx';
+import { SHARE_STRINGS } from '../i18n/shareStrings.ts';
+import { ShareButton } from './SocialShareModal.tsx';
+import { VivoraAvatar } from './VivoraBrand.tsx';
 
 export const Footer: React.FC = () => {
-  const { t, setActiveWorkspace, setConsumerView, setConciergeOpen } = useApp();
+  const { locale, t, setActiveWorkspace, setConsumerView, setConciergeOpen } = useApp();
+  const s = SHARE_STRINGS[locale];
 
   return (
     <footer className="border-t border-[#222D2A]/10 dark:border-[#EDEAE2]/10 bg-[#EFEBE1]/50 dark:bg-[#141B18] mt-8 pb-20 md:pb-8">
       <div className="max-w-[1440px] mx-auto px-4 md:px-8 py-12 grid sm:grid-cols-2 lg:grid-cols-4 gap-8 text-sm">
-        <div>
-          <div className="font-display text-2xl font-semibold tracking-[0.14em] text-[#164B43] dark:text-[#EDEAE2]">
-            VIVORA
+        <div className="space-y-3">
+          <div className="flex items-center gap-2.5">
+            <VivoraAvatar sizeClass="w-9 h-9" />
+            <div className="font-display text-2xl font-semibold tracking-[0.14em] text-[#164B43] dark:text-[#EDEAE2]">
+              VIVORA
+            </div>
           </div>
-          <p className="text-xs text-[#53615D] dark:text-[#B5C1BC] mt-2 leading-relaxed max-w-[30ch]">
+          <p className="text-xs text-[#53615D] dark:text-[#B5C1BC] leading-relaxed max-w-[30ch]">
             {t.footer.tagline}
           </p>
+          <ShareButton
+            compact={false}
+            label={s.shareApp}
+            payload={{
+              kind: 'app',
+              title: s.defaultAppTitle,
+              description: s.defaultAppDesc,
+              image: '/images/vivora_og_thumbnail.jpg',
+            }}
+          />
         </div>
 
         <div>

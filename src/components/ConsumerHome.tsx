@@ -24,6 +24,7 @@ import { formatVnd } from '../i18n/index.ts';
 import { MAIN_CATEGORIES_8, type CategoryIconKey } from '../shared/categories.ts';
 import { MEMBERSHIP_TIERS } from '../shared/masterData.ts';
 import { MediaCard } from './MediaCard.tsx';
+import { ShareButton } from './SocialShareModal.tsx';
 
 const HERO_IMAGE = '/images/vivora_hero_sanctuary_1798098545762.jpg';
 
@@ -246,7 +247,7 @@ export const ConsumerHome: React.FC = () => {
             return (
               <article
                 key={svc.id}
-                className="bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl overflow-hidden flex flex-col"
+                className="vivora-card-lift bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl overflow-hidden flex flex-col"
               >
                 <div className="relative">
                   <MediaCard
@@ -255,13 +256,25 @@ export const ConsumerHome: React.FC = () => {
                     title={svc.name[locale]}
                     aspectClass="aspect-[16/9]"
                   />
-                  <button
-                    onClick={() => toggleFavorite(`svc:${svc.id}`)}
-                    aria-label={fav ? t.smp03.saved : t.smp03.save}
-                    className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-[#FFFFFF]/90 dark:bg-[#111715]/90 flex items-center justify-center border border-[#222D2A]/10 cursor-pointer"
-                  >
-                    <Heart className={`w-4 h-4 ${fav ? 'fill-[#9B3030] text-[#9B3030]' : 'text-[#222D2A] dark:text-[#EDEAE2]'}`} />
-                  </button>
+                  <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+                    <ShareButton
+                      payload={{
+                        kind: 'service',
+                        id: svc.id,
+                        title: svc.name[locale],
+                        description: `${org?.name || 'VIVORA'} · ${formatVnd(svc.priceVnd, locale)}`,
+                        image: svc.imageUrl,
+                      }}
+                      className="w-8 h-8 rounded-full"
+                    />
+                    <button
+                      onClick={() => toggleFavorite(`svc:${svc.id}`)}
+                      aria-label={fav ? t.smp03.saved : t.smp03.save}
+                      className="vivora-btn-press w-8 h-8 rounded-full bg-[#FFFFFF]/90 dark:bg-[#111715]/90 flex items-center justify-center border border-[#222D2A]/10 cursor-pointer"
+                    >
+                      <Heart className={`w-4 h-4 ${fav ? 'fill-[#9B3030] text-[#9B3030]' : 'text-[#222D2A] dark:text-[#EDEAE2]'}`} />
+                    </button>
+                  </div>
                 </div>
                 <div className="p-4 flex-1 flex flex-col justify-between gap-3">
                   <div>
@@ -388,7 +401,7 @@ export const ConsumerHome: React.FC = () => {
             return (
               <article
                 key={prod.id}
-                className="bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl overflow-hidden flex flex-col"
+                className="vivora-card-lift bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl overflow-hidden flex flex-col"
               >
                 <div className="relative">
                   <MediaCard
@@ -397,13 +410,25 @@ export const ConsumerHome: React.FC = () => {
                     title={prod.name[locale]}
                     aspectClass="aspect-[4/3]"
                   />
-                  <button
-                    onClick={() => toggleFavorite(`prod:${prod.id}`)}
-                    aria-label={fav ? t.smp03.saved : t.smp03.save}
-                    className="absolute top-2 right-2 w-8 h-8 rounded-full bg-[#FFFFFF]/90 dark:bg-[#111715]/90 flex items-center justify-center border border-[#222D2A]/10 cursor-pointer"
-                  >
-                    <Heart className={`w-4 h-4 ${fav ? 'fill-[#9B3030] text-[#9B3030]' : 'text-[#222D2A] dark:text-[#EDEAE2]'}`} />
-                  </button>
+                  <div className="absolute top-2 right-2 flex items-center gap-1.5">
+                    <ShareButton
+                      payload={{
+                        kind: 'product',
+                        id: prod.id,
+                        title: prod.name[locale],
+                        description: `${prod.brand} · ${formatVnd(prod.priceVnd, locale)}`,
+                        image: prod.imageUrl,
+                      }}
+                      className="w-8 h-8 rounded-full"
+                    />
+                    <button
+                      onClick={() => toggleFavorite(`prod:${prod.id}`)}
+                      aria-label={fav ? t.smp03.saved : t.smp03.save}
+                      className="vivora-btn-press w-8 h-8 rounded-full bg-[#FFFFFF]/90 dark:bg-[#111715]/90 flex items-center justify-center border border-[#222D2A]/10 cursor-pointer"
+                    >
+                      <Heart className={`w-4 h-4 ${fav ? 'fill-[#9B3030] text-[#9B3030]' : 'text-[#222D2A] dark:text-[#EDEAE2]'}`} />
+                    </button>
+                  </div>
                 </div>
                 <div className="p-3.5 flex-1 flex flex-col justify-between gap-2.5">
                   <div>
@@ -548,10 +573,21 @@ export const ConsumerHome: React.FC = () => {
           </h2>
           <div className="divide-y divide-[#222D2A]/10 dark:divide-[#EDEAE2]/10 bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl overflow-hidden">
             {articles.slice(0, 3).map((art) => (
-              <div key={art.id} className="p-3.5">
-                <p className="text-[10px] uppercase tracking-[0.12em] text-[#6F7D79]">{art.category}</p>
-                <p className="text-xs font-semibold text-[#222D2A] dark:text-[#EDEAE2] mt-0.5">{art.title[locale]}</p>
-                <p className="text-[11px] text-[#6F7D79] line-clamp-1 mt-0.5">{art.excerpt[locale]}</p>
+              <div key={art.id} className="p-3.5 flex items-start justify-between gap-2.5 hover:bg-[#F8F5ED]/60 dark:hover:bg-[#202A27]/60 transition-colors">
+                <div className="min-w-0">
+                  <p className="text-[10px] uppercase tracking-[0.12em] text-[#6F7D79]">{art.category}</p>
+                  <p className="text-xs font-semibold text-[#222D2A] dark:text-[#EDEAE2] mt-0.5">{art.title[locale]}</p>
+                  <p className="text-[11px] text-[#6F7D79] line-clamp-1 mt-0.5">{art.excerpt[locale]}</p>
+                </div>
+                <ShareButton
+                  payload={{
+                    kind: 'article',
+                    id: art.id,
+                    title: art.title[locale],
+                    description: art.excerpt[locale],
+                    image: '/images/vivora_og_thumbnail.jpg',
+                  }}
+                />
               </div>
             ))}
           </div>

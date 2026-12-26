@@ -9,6 +9,7 @@ import {
   MessageSquare,
   Moon,
   Search,
+  Share2,
   ShieldCheck,
   ShoppingBag,
   SlidersHorizontal,
@@ -18,9 +19,11 @@ import {
 } from 'lucide-react';
 import React from 'react';
 import { useApp, type ConsumerView } from '../context/AppContext.tsx';
+import { SHARE_STRINGS } from '../i18n/shareStrings.ts';
 import { SUPPORTED_LOCALES } from '../shared/masterData.ts';
 import { CONSUMER_NAV_5, MOBILE_NAV_5 } from '../shared/navigation.ts';
 import type { Locale, WorkspaceType } from '../shared/types.ts';
+import { VivoraAvatar, VivoraLogoMark } from './VivoraBrand.tsx';
 
 export const Header: React.FC = () => {
   const {
@@ -43,7 +46,9 @@ export const Header: React.FC = () => {
     setCommandOpen,
     density,
     toggleDensity,
+    openShare,
   } = useApp();
+  const shareText = SHARE_STRINGS[locale];
 
   const cartCount = cart.reduce((sum, line) => sum + line.qty, 0);
 
@@ -82,9 +87,10 @@ export const Header: React.FC = () => {
         <div className="max-w-[1440px] mx-auto px-4 md:px-6 h-12 flex items-center justify-between gap-6">
           <button
             onClick={() => handleNavClick('home')}
-            className="font-display text-xl font-semibold tracking-[0.14em] text-[#164B43] dark:text-[#EDEAE2] whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 font-display text-xl font-semibold tracking-[0.14em] text-[#164B43] dark:text-[#EDEAE2] whitespace-nowrap shrink-0 cursor-pointer vivora-btn-press"
           >
-            VIVORA
+            <VivoraLogoMark size={26} />
+            <span>VIVORA</span>
           </button>
 
           <nav className="hidden md:flex items-center gap-6 text-[13px] font-medium text-[#53615D] dark:text-[#B5C1BC]" aria-label="Primary navigation">
@@ -106,7 +112,23 @@ export const Header: React.FC = () => {
             })}
           </nav>
 
-          <div className="flex items-center shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                openShare({
+                  kind: 'app',
+                  title: shareText.defaultAppTitle,
+                  description: shareText.defaultAppDesc,
+                  image: '/images/vivora_og_thumbnail.jpg',
+                })
+              }
+              aria-label={shareText.shareApp}
+              title={shareText.shareApp}
+              className="vivora-btn-press p-1.5 rounded-md border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 text-[#53615D] dark:text-[#B5C1BC] hover:text-[#164B43] dark:hover:text-[#8EAEA0] hover:border-[#164B43] dark:hover:border-[#8EAEA0] cursor-pointer"
+            >
+              <Share2 className="w-4 h-4" />
+            </button>
             <button
               onClick={() => {
                 if (user) {
@@ -116,10 +138,14 @@ export const Header: React.FC = () => {
                   setAuthOpen(true);
                 }
               }}
-              className="vivora-btn-press inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-md bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] hover:bg-[#103A34] dark:hover:bg-[#A5C2B5] whitespace-nowrap shrink-0 cursor-pointer"
+              className="vivora-btn-press inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] hover:bg-[#103A34] dark:hover:bg-[#A5C2B5] whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <span className="w-1.5 h-1.5 rounded-full bg-[#D8B784] dark:bg-[#164B43] vivora-live-dot" />
-              <span>{user ? user.fullName : t.nav.signIn}</span>
+              {user ? (
+                <VivoraAvatar sizeClass="w-4 h-4" initials={user.avatarInitials} src="" />
+              ) : (
+                <span className="w-1.5 h-1.5 rounded-full bg-[#D8B784] dark:bg-[#164B43] vivora-live-dot" />
+              )}
+              <span className="max-w-[120px] truncate">{user ? user.fullName : t.nav.signIn}</span>
             </button>
           </div>
         </div>

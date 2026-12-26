@@ -55,6 +55,7 @@ import {
   verifyPayosSignature,
 } from '../server/v5Routes.ts';
 import { AUTH_ONE_TAP_STRINGS } from '../src/i18n/authOneTap.ts';
+import { SHARE_STRINGS } from '../src/i18n/shareStrings.ts';
 import { V5_STRINGS } from '../src/i18n/v5Strings.ts';
 import {
   ADMIN_GEO_VERSION,
@@ -538,13 +539,17 @@ test('Official readiness check rejects unsafe configs and passes hardened config
   assert.equal(safe.blockers.length, 0);
 });
 
-test('Media Universe catalogs 6 real verified assets cleanly apart from the 3,200 target', () => {
+test('Media Universe catalogs 12 real verified assets cleanly apart from the 3,200 target', () => {
   const summary = getMediaCoverageSummary(CURATED_MEDIA_ASSETS);
-  assert.equal(summary.actualTotal, 6);
+  assert.equal(summary.actualTotal, 12);
   assert.equal(MEDIA_UNIVERSE_TOTAL_TARGET, 3200);
   assert.equal(summary.targetTotal, 3200);
   assert.equal(summary.duplicates, 0);
   assert.equal(summary.brokenCount, 0);
+  for (const asset of CURATED_MEDIA_ASSETS) {
+    const diskPath = path.resolve(process.cwd(), 'public', asset.url.replace(/^\/+/, ''));
+    assert.equal(fs.existsSync(diskPath), true, `Missing asset on disk: ${diskPath}`);
+  }
 });
 
 test('GEO engine covers 8 Vietnamese markets with valid bounds, distance math, and heatmap aggregation', () => {
@@ -678,6 +683,14 @@ test('AUTH_ONE_TAP_STRINGS has identical key parity across all 5 supported langu
   for (const locale of ['en', 'zh-CN', 'ja-JP', 'ko-KR'] as const) {
     const keys = collectKeys(AUTH_ONE_TAP_STRINGS[locale] as unknown as Record<string, unknown>);
     assert.deepEqual(keys, baseKeys, `AUTH_ONE_TAP_STRINGS key mismatch in locale ${locale}`);
+  }
+});
+
+test('SHARE_STRINGS has identical key parity across all 5 supported languages', () => {
+  const baseKeys = collectKeys(SHARE_STRINGS['vi-VN'] as unknown as Record<string, unknown>);
+  for (const locale of ['en', 'zh-CN', 'ja-JP', 'ko-KR'] as const) {
+    const keys = collectKeys(SHARE_STRINGS[locale] as unknown as Record<string, unknown>);
+    assert.deepEqual(keys, baseKeys, `SHARE_STRINGS key mismatch in locale ${locale}`);
   }
 });
 

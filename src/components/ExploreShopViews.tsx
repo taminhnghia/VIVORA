@@ -6,6 +6,7 @@ import { MAIN_CATEGORIES_8, normalizeSearchText } from '../shared/categories.ts'
 import { MEMBERSHIP_TIERS, SUBSCRIPTION_PASSES } from '../shared/masterData.ts';
 import { GeoMapExplorer } from './GeoMapExplorer.tsx';
 import { MediaCard } from './MediaCard.tsx';
+import { ShareButton } from './SocialShareModal.tsx';
 
 export const ExploreView: React.FC = () => {
   const {
@@ -204,13 +205,25 @@ export const ExploreView: React.FC = () => {
                     title={srv.name[locale]}
                     aspectClass={viewMode === 'grid' ? 'aspect-[4/3]' : 'aspect-[4/3] sm:h-full'}
                   />
-                  <button
-                    onClick={() => toggleFavorite(`svc:${srv.id}`)}
-                    aria-label={fav ? t.smp03.saved : t.smp03.save}
-                    className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-[#FFFFFF]/90 dark:bg-[#111715]/90 flex items-center justify-center border border-[#222D2A]/10 cursor-pointer"
-                  >
-                    <Heart className={`w-4 h-4 ${fav ? 'fill-[#9B3030] text-[#9B3030]' : 'text-[#222D2A] dark:text-[#EDEAE2]'}`} />
-                  </button>
+                  <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+                    <ShareButton
+                      payload={{
+                        kind: 'service',
+                        id: srv.id,
+                        title: srv.name[locale],
+                        description: `${org?.name || 'VIVORA'} · ${formatVnd(srv.priceVnd, locale)}`,
+                        image: srv.imageUrl,
+                      }}
+                      className="w-8 h-8 rounded-full"
+                    />
+                    <button
+                      onClick={() => toggleFavorite(`svc:${srv.id}`)}
+                      aria-label={fav ? t.smp03.saved : t.smp03.save}
+                      className="vivora-btn-press w-8 h-8 rounded-full bg-[#FFFFFF]/90 dark:bg-[#111715]/90 flex items-center justify-center border border-[#222D2A]/10 cursor-pointer"
+                    >
+                      <Heart className={`w-4 h-4 ${fav ? 'fill-[#9B3030] text-[#9B3030]' : 'text-[#222D2A] dark:text-[#EDEAE2]'}`} />
+                    </button>
+                  </div>
                 </div>
                 <div className="p-5 flex flex-col flex-1">
                   <div className="text-xs text-[#6F7D79] dark:text-[#8B9A94] flex items-center gap-1.5 mb-2">
@@ -367,7 +380,19 @@ export const ShopView: React.FC = () => {
             key={prd.id}
             className="flex flex-col bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl overflow-hidden"
           >
-            <MediaCard src={prd.imageUrl} alt={prd.name[locale]} title={prd.name[locale]} aspectClass="aspect-[4/3]" />
+            <div className="relative">
+              <MediaCard src={prd.imageUrl} alt={prd.name[locale]} title={prd.name[locale]} aspectClass="aspect-[4/3]" />
+              <ShareButton
+                payload={{
+                  kind: 'product',
+                  id: prd.id,
+                  title: prd.name[locale],
+                  description: `${prd.brand} · ${formatVnd(prd.priceVnd, locale)}`,
+                  image: prd.imageUrl,
+                }}
+                className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full"
+              />
+            </div>
             <div className="p-5 flex flex-col flex-1">
               <div className="text-xs text-[#6F7D79] dark:text-[#8B9A94] mb-1.5 flex items-center gap-1.5">
                 <span>{prd.brand}</span>

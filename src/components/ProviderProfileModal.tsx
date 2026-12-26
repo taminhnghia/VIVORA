@@ -2,6 +2,8 @@ import { CheckCircle2, Clock, Lock, MapPin, ShieldCheck, X } from 'lucide-react'
 import React from 'react';
 import { useApp } from '../context/AppContext.tsx';
 import { formatVnd } from '../i18n/index.ts';
+import { ShareButton } from './SocialShareModal.tsx';
+import { VivoraAvatar } from './VivoraBrand.tsx';
 
 export const ProviderProfileModal: React.FC = () => {
   const {
@@ -35,38 +37,56 @@ export const ProviderProfileModal: React.FC = () => {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-6 py-4 border-b border-[#222D2A]/10 dark:border-[#EDEAE2]/10 flex items-start justify-between gap-4">
-          <div>
-            <p className="text-[11px] uppercase tracking-[0.14em] text-[#6F7D79]">
-              {t.smp03.providerProfile} · {org.industryCode}
-            </p>
-            <h2 className="font-display text-2xl font-semibold text-[#222D2A] dark:text-[#EDEAE2] mt-0.5">
-              {org.name}
-            </h2>
-            <div className="flex flex-wrap items-center gap-3 mt-1.5 text-xs text-[#53615D] dark:text-[#B5C1BC]">
-              {org.verificationStatus === 'verified' ? (
-                <span className="inline-flex items-center gap-1 text-[#1D634E] dark:text-[#79C4A8] font-medium">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  {t.smp03.providerVerifiedBadge}
+          <div className="flex items-start gap-3">
+            <VivoraAvatar
+              sizeClass="w-11 h-11"
+              initials={org.name.slice(0, 2).toUpperCase()}
+              src={services[0]?.imageUrl || '/images/vivora_brand_avatar.jpg'}
+            />
+            <div>
+              <p className="text-[11px] uppercase tracking-[0.14em] text-[#6F7D79]">
+                {t.smp03.providerProfile} · {org.industryCode}
+              </p>
+              <h2 className="font-display text-2xl font-semibold text-[#222D2A] dark:text-[#EDEAE2] mt-0.5">
+                {org.name}
+              </h2>
+              <div className="flex flex-wrap items-center gap-3 mt-1.5 text-xs text-[#53615D] dark:text-[#B5C1BC]">
+                {org.verificationStatus === 'verified' ? (
+                  <span className="inline-flex items-center gap-1 text-[#1D634E] dark:text-[#79C4A8] font-medium">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    {t.smp03.providerVerifiedBadge}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-[#9B6418] dark:text-[#E3BA78]">
+                    <Lock className="w-3.5 h-3.5" />
+                    {t.sections.regulatedLocked}
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5" />
+                  {org.operatingHours || t.smp03.providerHours}
                 </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 text-[#9B6418] dark:text-[#E3BA78]">
-                  <Lock className="w-3.5 h-3.5" />
-                  {t.sections.regulatedLocked}
-                </span>
-              )}
-              <span className="inline-flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5" />
-                {org.operatingHours || t.smp03.providerHours}
-              </span>
+              </div>
             </div>
           </div>
-          <button
-            onClick={closeProviderProfile}
-            aria-label={t.common.close}
-            className="p-1 text-[#6F7D79] hover:text-[#222D2A] dark:hover:text-[#EDEAE2] cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <ShareButton
+              payload={{
+                kind: 'provider',
+                id: org.id,
+                title: org.name,
+                description: org.description[locale],
+                image: services[0]?.imageUrl || '/images/vivora_og_thumbnail.jpg',
+              }}
+            />
+            <button
+              onClick={closeProviderProfile}
+              aria-label={t.common.close}
+              className="p-1 text-[#6F7D79] hover:text-[#222D2A] dark:hover:text-[#EDEAE2] cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         <div className="p-6 space-y-6">
