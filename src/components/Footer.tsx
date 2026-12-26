@@ -1,6 +1,7 @@
 import React from 'react';
 import { useApp } from '../context/AppContext.tsx';
 import { SHARE_STRINGS } from '../i18n/shareStrings.ts';
+import { PWAInstallButton } from './PwaControls.tsx';
 import { ShareButton } from './SocialShareModal.tsx';
 import { VivoraAvatar } from './VivoraBrand.tsx';
 
@@ -21,16 +22,19 @@ export const Footer: React.FC = () => {
           <p className="text-xs text-[#53615D] dark:text-[#B5C1BC] leading-relaxed max-w-[30ch]">
             {t.footer.tagline}
           </p>
-          <ShareButton
-            compact={false}
-            label={s.shareApp}
-            payload={{
-              kind: 'app',
-              title: s.defaultAppTitle,
-              description: s.defaultAppDesc,
-              image: '/images/vivora_og_thumbnail.jpg',
-            }}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <ShareButton
+              compact={false}
+              label={s.shareApp}
+              payload={{
+                kind: 'app',
+                title: s.defaultAppTitle,
+                description: s.defaultAppDesc,
+                image: '/images/vivora_og_thumbnail.jpg',
+              }}
+            />
+            <PWAInstallButton />
+          </div>
         </div>
 
         <div>

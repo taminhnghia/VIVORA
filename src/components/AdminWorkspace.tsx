@@ -7,12 +7,15 @@ import {
   LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
+  Plug,
   Server,
   ShieldCheck,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext.tsx';
 import { formatDate } from '../i18n/index.ts';
+import { V7_STRINGS } from '../i18n/v7Strings.ts';
+import { IntegrationReadinessPanel } from './IntegrationReadinessPanel.tsx';
 import { MediaUniversePanel } from './MediaUniversePanel.tsx';
 import {
   ECOSYSTEM_ADAPTERS_11,
@@ -84,7 +87,7 @@ interface AdminPayload {
   counts: Record<string, number>;
 }
 
-type AdminSection = 'overview' | 'verification' | 'masterData' | 'media' | 'flags' | 'audit' | 'environment';
+type AdminSection = 'overview' | 'verification' | 'masterData' | 'media' | 'flags' | 'audit' | 'integrations' | 'environment';
 
 export const AdminWorkspace: React.FC = () => {
   const { locale, t, apiFetch, setActiveWorkspace, resetDemoSession, pushToast, dataRevision, bumpRevision } = useApp();
@@ -151,6 +154,7 @@ export const AdminWorkspace: React.FC = () => {
     { id: 'media', label: 'Media Universe', icon: ImageIcon },
     { id: 'flags', label: t.admin.nav.flags, icon: Flag },
     { id: 'audit', label: t.admin.nav.audit, icon: Activity },
+    { id: 'integrations', label: V7_STRINGS[locale].integrations.tabLabel, icon: Plug },
     { id: 'environment', label: t.admin.nav.environment, icon: Server },
   ];
 
@@ -448,6 +452,8 @@ export const AdminWorkspace: React.FC = () => {
                 </table>
               </div>
             )}
+
+            {section === 'integrations' && <IntegrationReadinessPanel />}
 
             {section === 'environment' && (
               <div className="p-6 bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl space-y-4 max-w-2xl">

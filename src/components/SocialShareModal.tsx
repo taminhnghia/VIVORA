@@ -2,9 +2,18 @@ import { Check, Copy, Mail, Share2, X } from 'lucide-react';
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext.tsx';
 import { SHARE_STRINGS } from '../i18n/shareStrings.ts';
+import { QrMatrix } from './QrMatrix.tsx';
 import { VivoraAvatar } from './VivoraBrand.tsx';
 
-export type ShareEntityKind = 'app' | 'service' | 'product' | 'article' | 'provider';
+export type ShareEntityKind =
+  | 'app'
+  | 'service'
+  | 'product'
+  | 'article'
+  | 'provider'
+  | 'course'
+  | 'event'
+  | 'promotion';
 
 export interface SharePayload {
   kind: ShareEntityKind;
@@ -40,6 +49,15 @@ export function buildShareUrl(payload: SharePayload): string {
   } else if (payload.kind === 'provider') {
     url.searchParams.set('view', 'explore');
     if (payload.id) url.searchParams.set('provider', payload.id);
+  } else if (payload.kind === 'course') {
+    url.searchParams.set('view', 'academy');
+    if (payload.id) url.searchParams.set('course', payload.id);
+  } else if (payload.kind === 'event') {
+    url.searchParams.set('view', 'explore');
+    if (payload.id) url.searchParams.set('event', payload.id);
+  } else if (payload.kind === 'promotion') {
+    url.searchParams.set('view', 'membership');
+    if (payload.id) url.searchParams.set('promo', payload.id);
   }
   return url.toString();
 }
@@ -255,6 +273,15 @@ export const SocialShareModal: React.FC = () => {
               {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copied ? s.copied : s.copyLink}</span>
             </button>
+          </div>
+
+          {/* Quick QR Share Block */}
+          <div className="flex items-center gap-3 p-3 rounded-lg border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 bg-[#F8F5ED] dark:bg-[#111715]">
+            <QrMatrix token={sharePayload.id || sharePayload.kind} verifyUrl={shareUrl} size={76} />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#222D2A] dark:text-[#EDEAE2]">{s.qrLabel}</p>
+              <p className="text-[11px] text-[#53615D] dark:text-[#B5C1BC] mt-0.5 leading-snug">{s.qrCaption}</p>
+            </div>
           </div>
 
           {canNativeShare && (

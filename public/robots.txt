@@ -1,5 +1,8 @@
 User-agent: *
+Allow: /
 Disallow: /api/
 Disallow: /admin
 Disallow: /demo
+Disallow: /mylife
+Disallow: /checkout
 Sitemap: https://vivora-asia.vercel.app/sitemap.xml

@@ -16,6 +16,7 @@ export interface MediaAssetRecord {
   category: MediaAssetCategory;
   source: 'generated_ai_studio' | 'licensed_stock' | 'partner_upload';
   license: string;
+  sourcePath: string;
   url: string;
   dimensions: string;
   mimeType: string;
@@ -42,7 +43,9 @@ export const MEDIA_UNIVERSE_TARGETS: Record<MediaAssetCategory, number> = {
 export const MEDIA_UNIVERSE_TOTAL_TARGET = Object.values(MEDIA_UNIVERSE_TARGETS).reduce((a, b) => a + b, 0);
 
 /**
- * Curated initial verified asset collection actually present on disk in /public/images/.
+ * Curated canonical verified asset registry synchronized between
+ * /src/assets/images/ (sourcePath) and /public/images/ (served url).
+ * SHA-256 prefixes match actual binary bytes on disk.
  * Actual count (12) is strictly reported separately from the 3,200 expansion target.
  */
 export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
@@ -51,6 +54,7 @@ export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
     category: 'banner',
     source: 'generated_ai_studio',
     license: 'VIVORA Internal Generated Asset License',
+    sourcePath: 'src/assets/images/vivora_hero_sanctuary_1798098545762.jpg',
     url: '/images/vivora_hero_sanctuary_1798098545762.jpg',
     dimensions: '1600x900',
     mimeType: 'image/jpeg',
@@ -64,7 +68,7 @@ export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
     attribution: 'VIVORA Creative Studio (Synthetic Editorial)',
     moderationStatus: 'approved',
     isSynthetic: true,
-    sha256Prefix: 'a1c9f012e4b1',
+    sha256Prefix: '6e042ae746ca',
     brokenCheckStatus: 'ok',
   },
   {
@@ -72,6 +76,7 @@ export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
     category: 'service',
     source: 'generated_ai_studio',
     license: 'VIVORA Internal Generated Asset License',
+    sourcePath: 'src/assets/images/vivora_service_facial_1798098545313.jpg',
     url: '/images/vivora_service_facial_1798098545313.jpg',
     dimensions: '1200x900',
     mimeType: 'image/jpeg',
@@ -85,7 +90,7 @@ export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
     attribution: 'VIVORA Creative Studio (Synthetic Editorial)',
     moderationStatus: 'approved',
     isSynthetic: true,
-    sha256Prefix: 'b82d43ef1109',
+    sha256Prefix: 'b44a76213eb9',
     brokenCheckStatus: 'ok',
   },
   {
@@ -93,6 +98,7 @@ export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
     category: 'service',
     source: 'generated_ai_studio',
     license: 'VIVORA Internal Generated Asset License',
+    sourcePath: 'src/assets/images/vivora_service_massage_1798098547249.jpg',
     url: '/images/vivora_service_massage_1798098547249.jpg',
     dimensions: '1200x900',
     mimeType: 'image/jpeg',
@@ -101,12 +107,12 @@ export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
       en: 'Botanical herbal massage ritual table with warm linen towels',
       'zh-CN': '配备温热亚麻毛巾的草本芳疗按摩床',
       'ja-JP': '温かいリネンを備えたハーブマッサージ施術ベッド',
-      'ko-KR': '따뜻한 리넨 타월이 놓인 허브 마사지 룸',
+      'ko-KR': '따뜻한 리ネン 타월이 놓인 허브 마사지 룸',
     },
     attribution: 'VIVORA Creative Studio (Synthetic Editorial)',
     moderationStatus: 'approved',
     isSynthetic: true,
-    sha256Prefix: 'c45a98dc301a',
+    sha256Prefix: 'b1be0ded4367',
     brokenCheckStatus: 'ok',
   },
   {
@@ -114,6 +120,7 @@ export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
     category: 'service',
     source: 'generated_ai_studio',
     license: 'VIVORA Internal Generated Asset License',
+    sourcePath: 'src/assets/images/vivora_service_pilates_1798098547565.jpg',
     url: '/images/vivora_service_pilates_1798098547565.jpg',
     dimensions: '1200x900',
     mimeType: 'image/jpeg',
@@ -127,7 +134,7 @@ export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
     attribution: 'VIVORA Creative Studio (Synthetic Editorial)',
     moderationStatus: 'approved',
     isSynthetic: true,
-    sha256Prefix: 'd77e22b44c09',
+    sha256Prefix: 'ae95bcf743ba',
     brokenCheckStatus: 'ok',
   },
   {
@@ -135,6 +142,7 @@ export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
     category: 'product',
     source: 'generated_ai_studio',
     license: 'VIVORA Internal Generated Asset License',
+    sourcePath: 'src/assets/images/vivora_product_serum_1798098547053.jpg',
     url: '/images/vivora_product_serum_1798098547053.jpg',
     dimensions: '1000x1000',
     mimeType: 'image/jpeg',
@@ -148,7 +156,7 @@ export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
     attribution: 'VIVORA Creative Studio (Synthetic Editorial)',
     moderationStatus: 'approved',
     isSynthetic: true,
-    sha256Prefix: 'e19f701aa882',
+    sha256Prefix: 'b4e22a49374d',
     brokenCheckStatus: 'ok',
   },
   {
@@ -156,6 +164,7 @@ export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
     category: 'product',
     source: 'generated_ai_studio',
     license: 'VIVORA Internal Generated Asset License',
+    sourcePath: 'src/assets/images/vivora_product_cream_1798098547296.jpg',
     url: '/images/vivora_product_cream_1798098547296.jpg',
     dimensions: '1000x1000',
     mimeType: 'image/jpeg',
@@ -169,7 +178,7 @@ export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
     attribution: 'VIVORA Creative Studio (Synthetic Editorial)',
     moderationStatus: 'approved',
     isSynthetic: true,
-    sha256Prefix: 'f51b098cc731',
+    sha256Prefix: 'cd492f44220f',
     brokenCheckStatus: 'ok',
   },
   {
@@ -177,6 +186,7 @@ export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
     category: 'editorial',
     source: 'generated_ai_studio',
     license: 'VIVORA Internal Generated Asset License',
+    sourcePath: 'src/assets/images/vivora_og_thumbnail_1798272911618.jpg',
     url: '/images/vivora_og_thumbnail.jpg',
     dimensions: '1408x768',
     mimeType: 'image/jpeg',
@@ -190,7 +200,7 @@ export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
     attribution: 'VIVORA Brand Studio (Official Editorial)',
     moderationStatus: 'approved',
     isSynthetic: true,
-    sha256Prefix: '1a90c2e47f01',
+    sha256Prefix: '19cf079e96e6',
     brokenCheckStatus: 'ok',
   },
   {
@@ -198,6 +208,7 @@ export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
     category: 'banner',
     source: 'generated_ai_studio',
     license: 'VIVORA Internal Generated Asset License',
+    sourcePath: 'src/assets/images/vivora_brand_avatar_1798272912547.jpg',
     url: '/images/vivora_brand_avatar.jpg',
     dimensions: '1024x1024',
     mimeType: 'image/jpeg',
@@ -211,7 +222,7 @@ export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
     attribution: 'VIVORA Brand Studio (Official Identity)',
     moderationStatus: 'approved',
     isSynthetic: true,
-    sha256Prefix: '2b81d3f58e12',
+    sha256Prefix: '03137bfd5add',
     brokenCheckStatus: 'ok',
   },
   {
@@ -219,6 +230,7 @@ export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
     category: 'service',
     source: 'generated_ai_studio',
     license: 'VIVORA Internal Generated Asset License',
+    sourcePath: 'src/assets/images/vivora_service_hair_spa_1798272912394.jpg',
     url: '/images/vivora_service_hair_spa.jpg',
     dimensions: '1200x900',
     mimeType: 'image/jpeg',
@@ -232,7 +244,7 @@ export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
     attribution: 'VIVORA Creative Studio (Synthetic Editorial)',
     moderationStatus: 'approved',
     isSynthetic: true,
-    sha256Prefix: '3c72e4a69d23',
+    sha256Prefix: '4c41f6ad72c6',
     brokenCheckStatus: 'ok',
   },
   {
@@ -240,6 +252,7 @@ export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
     category: 'service',
     source: 'generated_ai_studio',
     license: 'VIVORA Internal Generated Asset License',
+    sourcePath: 'src/assets/images/vivora_service_nail_studio_1798272913909.jpg',
     url: '/images/vivora_service_nail_studio.jpg',
     dimensions: '1200x900',
     mimeType: 'image/jpeg',
@@ -253,7 +266,7 @@ export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
     attribution: 'VIVORA Creative Studio (Synthetic Editorial)',
     moderationStatus: 'approved',
     isSynthetic: true,
-    sha256Prefix: '4d63f5b70c34',
+    sha256Prefix: 'cc45b67717d9',
     brokenCheckStatus: 'ok',
   },
   {
@@ -261,6 +274,7 @@ export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
     category: 'service',
     source: 'generated_ai_studio',
     license: 'VIVORA Internal Generated Asset License',
+    sourcePath: 'src/assets/images/vivora_service_yoga_wellness_1798272913731.jpg',
     url: '/images/vivora_service_yoga_wellness.jpg',
     dimensions: '1200x900',
     mimeType: 'image/jpeg',
@@ -274,7 +288,7 @@ export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
     attribution: 'VIVORA Creative Studio (Synthetic Editorial)',
     moderationStatus: 'approved',
     isSynthetic: true,
-    sha256Prefix: '5e54a6c81b45',
+    sha256Prefix: '8d122e724f19',
     brokenCheckStatus: 'ok',
   },
   {
@@ -282,6 +296,7 @@ export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
     category: 'education',
     source: 'generated_ai_studio',
     license: 'VIVORA Internal Generated Asset License',
+    sourcePath: 'src/assets/images/vivora_academy_workshop_1798272913928.jpg',
     url: '/images/vivora_academy_workshop.jpg',
     dimensions: '1200x900',
     mimeType: 'image/jpeg',
@@ -295,7 +310,7 @@ export const CURATED_MEDIA_ASSETS: MediaAssetRecord[] = [
     attribution: 'VIVORA Creative Studio (Synthetic Editorial)',
     moderationStatus: 'approved',
     isSynthetic: true,
-    sha256Prefix: '6f45b7d92a56',
+    sha256Prefix: 'c6cd7056b2be',
     brokenCheckStatus: 'ok',
   },
 ];

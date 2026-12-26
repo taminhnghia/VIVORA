@@ -1,28 +1,37 @@
 {
+  "id": "/",
   "name": "VIVORA — Health, Beauty & Wellness Super App",
   "short_name": "VIVORA",
   "description": "Live Well. Shine Bright. Unified Health, Beauty & Wellness Super App.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#F8F5ED",
   "theme_color": "#164B43",
   "lang": "vi-VN",
   "icons": [
     {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
       "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/favicon.svg",
-      "sizes": "64x64",
-      "type": "image/svg+xml"
-    },
-    {
-      "src": "/images/vivora_brand_avatar.jpg",
-      "sizes": "1024x1024",
-      "type": "image/jpeg",
       "purpose": "any"
     }
   ]

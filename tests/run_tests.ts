@@ -5,14 +5,18 @@ import path from 'node:path';
 import {
   applyLoyaltyMutation,
   calculateEarnedPoints,
+  calculateRefundPolicyVnd,
   computeRealAvailableSlots,
+  evaluateBookingV5,
   evaluatePromotion,
+  expandRecurringDates,
   hashPassword,
   hasBookingConflict,
   hasBookingConflictV4,
   resolveTier,
   verifyPassword,
 } from '../server/engines.ts';
+import { getIntegrationReadinessList } from '../server/integrationReadiness.ts';
 import QRCode from 'qrcode';
 import { createSeedDataset } from '../server/seed.ts';
 import { searchCatalog } from '../server/searchEngine.ts';
@@ -57,6 +61,8 @@ import {
 import { AUTH_ONE_TAP_STRINGS } from '../src/i18n/authOneTap.ts';
 import { SHARE_STRINGS } from '../src/i18n/shareStrings.ts';
 import { V5_STRINGS } from '../src/i18n/v5Strings.ts';
+import { V7_STRINGS } from '../src/i18n/v7Strings.ts';
+import { APP_PACKAGE_NAME, APP_VERSION } from '../src/shared/version.ts';
 import {
   ADMIN_GEO_VERSION,
   computeGeoDemandHeatmap,
@@ -547,8 +553,14 @@ test('Media Universe catalogs 12 real verified assets cleanly apart from the 3,2
   assert.equal(summary.duplicates, 0);
   assert.equal(summary.brokenCount, 0);
   for (const asset of CURATED_MEDIA_ASSETS) {
+    const srcPath = path.resolve(process.cwd(), asset.sourcePath);
     const diskPath = path.resolve(process.cwd(), 'public', asset.url.replace(/^\/+/, ''));
+    assert.equal(fs.existsSync(srcPath), true, `Missing canonical source asset: ${srcPath}`);
     assert.equal(fs.existsSync(diskPath), true, `Missing asset on disk: ${diskPath}`);
+    const srcHash = crypto.createHash('sha256').update(fs.readFileSync(srcPath)).digest('hex').slice(0, 12);
+    const pubHash = crypto.createHash('sha256').update(fs.readFileSync(diskPath)).digest('hex').slice(0, 12);
+    assert.equal(srcHash, pubHash, `Source/public SHA-256 mismatch for ${asset.id}`);
+    assert.equal(srcHash, asset.sha256Prefix, `Registry SHA-256 prefix drift for ${asset.id}`);
   }
 });
 
@@ -832,6 +844,154 @@ test('createV5Repository fails closed in official mode when Supabase client is m
   assert.throws(() => createV5Repository('official', null), /OFFICIAL_DATABASE_REQUIRED/);
   const demoRepo = createV5Repository('demo', null);
   assert.equal(demoRepo.driver, 'sandbox_in_memory');
+});
+
+// 13. VIVORA V7.0 Verification: Governance, V7 i18n, Booking 5.0, Integration Readiness, PWA & SEO
+test('package governance aligns vivora 7.0.0 with version registry and bun.lock', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8'));
+  assert.equal(pkg.name, APP_PACKAGE_NAME);
+  assert.equal(pkg.name, 'vivora');
+  assert.equal(pkg.version, APP_VERSION);
+  assert.equal(pkg.version, '7.0.0');
+  assert.equal(fs.existsSync(path.resolve(process.cwd(), 'bun.lock')), true);
+});
+
+test('V7_STRINGS has identical key parity across all 5 supported languages', () => {
+  const baseKeys = collectKeys(V7_STRINGS['vi-VN'] as unknown as Record<string, unknown>);
+  for (const locale of ['en', 'zh-CN', 'ja-JP', 'ko-KR'] as const) {
+    const keys = collectKeys(V7_STRINGS[locale] as unknown as Record<string, unknown>);
+    assert.deepEqual(keys, baseKeys, `V7_STRINGS key mismatch in locale ${locale}`);
+  }
+});
+
+test('Smart Booking 5.0 enforces multi-service buffers, breaks, holidays, group capacity, recurring dates, and refund tiers', () => {
+  const services = [
+    { id: 's1', durationMinutes: 60, prepMinutes: 10, bufferMinutes: 15, priceVnd: 500_000, depositVnd: 100_000, capacity: 2, regulated: false },
+    { id: 's2', durationMinutes: 30, prepMinutes: 5, bufferMinutes: 10, priceVnd: 300_000, depositVnd: 50_000, capacity: 4, regulated: false },
+  ];
+
+  // Valid 2-guest booking (prep=10, svc=90, buf=15 -> 115 min total, 1,600,000 VND)
+  const ok = evaluateBookingV5({
+    services,
+    guestCount: 2,
+    date: '2026-12-30',
+    startTime: '09:00',
+    branchOpenTime: '08:00',
+    branchCloseTime: '20:00',
+    staffBreaks: [{ startTime: '12:00', endTime: '13:00' }],
+    appointments: [],
+    professionalId: 'pro_v7',
+    recurringWeeks: 3,
+  });
+  assert.equal(ok.allowed, true);
+  assert.equal(ok.blockedDurationMinutes, 115);
+  assert.equal(ok.totalPriceVnd, 1_600_000);
+  assert.equal(ok.requiredDepositVnd, 300_000);
+  assert.deepEqual(ok.recurringDates, ['2026-12-30', '2027-01-06', '2027-01-13']);
+
+  // Group capacity exceeded -> waitlist eligible when allowed
+  const cap = evaluateBookingV5({
+    services,
+    guestCount: 3,
+    date: '2026-12-30',
+    startTime: '09:00',
+    branchOpenTime: '08:00',
+    branchCloseTime: '20:00',
+    appointments: [],
+    professionalId: 'pro_v7',
+    allowWaitlist: true,
+  });
+  assert.equal(cap.allowed, false);
+  assert.equal(cap.reason, 'capacity_exceeded');
+  assert.equal(cap.waitlistEligible, true);
+
+  // Staff break collision
+  const brk = evaluateBookingV5({
+    services,
+    guestCount: 1,
+    date: '2026-12-30',
+    startTime: '11:00',
+    branchOpenTime: '08:00',
+    branchCloseTime: '20:00',
+    staffBreaks: [{ startTime: '12:00', endTime: '13:00' }],
+    appointments: [],
+    professionalId: 'pro_v7',
+  });
+  assert.equal(brk.reason, 'staff_break');
+
+  // Holiday closure on recurring week 2
+  const hol = evaluateBookingV5({
+    services,
+    guestCount: 1,
+    date: '2026-12-30',
+    startTime: '09:00',
+    branchOpenTime: '08:00',
+    branchCloseTime: '20:00',
+    branchHolidays: ['2027-01-06'],
+    appointments: [],
+    professionalId: 'pro_v7',
+    recurringWeeks: 2,
+  });
+  assert.equal(hol.reason, 'holiday_closed');
+
+  // Refund policy tiers & recurring date helper
+  assert.equal(expandRecurringDates('2026-12-30', 2).length, 2);
+  assert.equal(calculateRefundPolicyVnd({ paidAmountVnd: 1_000_000, hoursBeforeAppointment: 30 }).refundVnd, 1_000_000);
+  assert.equal(calculateRefundPolicyVnd({ paidAmountVnd: 1_000_000, hoursBeforeAppointment: 12 }).refundVnd, 500_000);
+  assert.equal(calculateRefundPolicyVnd({ paidAmountVnd: 1_000_000, hoursBeforeAppointment: 2 }).refundVnd, 0);
+  assert.equal(calculateRefundPolicyVnd({ paidAmountVnd: 1_000_000, hoursBeforeAppointment: 48, isNoShow: true }).refundVnd, 0);
+});
+
+test('Integration Readiness Center tracks 9 providers, blocks identical DB URLs, and never leaks secrets', () => {
+  const fakeSecret = 'super_secret_value_never_leak_987654';
+  const list = getIntegrationReadinessList('official', {
+    DEMO_SUPABASE_URL: 'https://same.supabase.co',
+    DEMO_SUPABASE_SERVICE_ROLE_KEY: fakeSecret,
+    OFFICIAL_SUPABASE_URL: 'https://same.supabase.co',
+    OFFICIAL_SUPABASE_SERVICE_ROLE_KEY: fakeSecret,
+    PAYOS_CHECKSUM_KEY: fakeSecret,
+    GEMINI_API_KEY: fakeSecret,
+  });
+  assert.equal(list.totalCount, 9);
+  assert.ok(list.officialBlockers.includes('IDENTICAL_DEMO_AND_OFFICIAL_DB_FORBIDDEN'));
+  assert.equal(JSON.stringify(list).includes(fakeSecret), false, 'Secret value leaked into readiness response');
+});
+
+test('PWA manifest, icons, and safe service worker exclusions satisfy V7.0 compliance', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'public/manifest.json'), 'utf8'));
+  assert.equal(manifest.id, '/');
+  assert.equal(manifest.scope, '/');
+  assert.equal(manifest.display, 'standalone');
+  assert.ok(manifest.short_name.length <= 12);
+  const has192Any = manifest.icons.some((i: { sizes: string; purpose?: string }) => i.sizes === '192x192' && i.purpose === 'any');
+  const has512Any = manifest.icons.some((i: { sizes: string; purpose?: string }) => i.sizes === '512x512' && i.purpose === 'any');
+  const has512Maskable = manifest.icons.some((i: { sizes: string; purpose?: string }) => i.sizes === '512x512' && i.purpose === 'maskable');
+  assert.equal(has192Any, true);
+  assert.equal(has512Any, true);
+  assert.equal(has512Maskable, true);
+  assert.equal(fs.existsSync(path.resolve(process.cwd(), 'public/apple-touch-icon.png')), true);
+
+  const sw = fs.readFileSync(path.resolve(process.cwd(), 'public/sw.js'), 'utf8');
+  for (const term of ['/api/', 'auth', 'health', 'skin-journal', 'loyalty', 'payos', 'checkout', 'booking']) {
+    assert.ok(sw.includes(term), `Service worker missing exclusion for ${term}`);
+  }
+});
+
+test('SEO metadata, Schema.org JSON-LD, robots.txt, and sitemap.xml are valid', () => {
+  const html = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf8');
+  assert.ok(html.includes('application/ld+json'));
+  assert.ok(html.includes('"WebApplication"'));
+  assert.ok(html.includes('"softwareVersion": "7.0.0"'));
+  assert.ok(html.includes('apple-touch-icon.png'));
+
+  const robots = fs.readFileSync(path.resolve(process.cwd(), 'public/robots.txt'), 'utf8');
+  assert.ok(robots.includes('Disallow: /api/'));
+  assert.ok(robots.includes('Disallow: /mylife'));
+  assert.ok(robots.includes('Sitemap:'));
+
+  const sitemap = fs.readFileSync(path.resolve(process.cwd(), 'public/sitemap.xml'), 'utf8');
+  assert.ok(sitemap.includes('<urlset'));
+  assert.ok(sitemap.includes('https://vivora-asia.vercel.app/'));
 });
 
 async function runAsyncTests() {

@@ -19,6 +19,7 @@ import { AcademyView } from './components/AcademyView.tsx';
 import { CareersView } from './components/CareersView.tsx';
 import { MyLifeView } from './components/MyLifeView.tsx';
 import { ProviderProfileModal } from './components/ProviderProfileModal.tsx';
+import { OfflineIndicator } from './components/PwaControls.tsx';
 import { SocialShareModal } from './components/SocialShareModal.tsx';
 import { TrainingOsWorkspace } from './components/TrainingOsWorkspace.tsx';
 import { AppProvider, useApp } from './context/AppContext.tsx';
@@ -111,6 +112,7 @@ const AppShell: React.FC = () => {
       <CommandSearchModal />
       <ProviderProfileModal />
       <SocialShareModal />
+      <OfflineIndicator />
       <ToastRack />
     </div>
   );

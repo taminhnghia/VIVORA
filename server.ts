@@ -10,14 +10,21 @@ import {
   addMinutesToTime,
   applyLoyaltyMutation,
   calculateEarnedPoints,
+  calculateRefundPolicyVnd,
   checkRateLimit,
   computeRealAvailableSlots,
+  evaluateBookingV5,
   evaluatePromotion,
   hashPassword,
   hasBookingConflict,
   verifyPassword,
 } from './server/engines.ts';
 import { registerEducationRoutes } from './server/educationRoutes.ts';
+import {
+  getIntegrationReadinessList,
+  runIntegrationConnectivityTest,
+  type IntegrationProviderId,
+} from './server/integrationReadiness.ts';
 import { registerV5Routes } from './server/v5Routes.ts';
 import {
   ENV_POLICY_MATRIX,
@@ -44,6 +51,7 @@ import { MAIN_CATEGORIES_8 } from './src/shared/categories.ts';
 import { ADMIN_GEO_VERSION, computeGeoDemandHeatmap, resolveMapProviderConfig, VN_GEO_MARKETS } from './src/shared/geoData.ts';
 import { CURATED_MEDIA_ASSETS, getMediaCoverageSummary } from './src/shared/mediaRegistry.ts';
 import { ALL_ROLES_REGISTRY } from './src/shared/masterData.ts';
+import { APP_VERSION, RELEASE_LABEL } from './src/shared/version.ts';
 import type {
   AppMode,
   Appointment,
@@ -225,8 +233,11 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '1mb' }));
 
-// Security headers (no X-Frame-Options so AI Studio iframe works cleanly)
-app.use((_req, res, next) => {
+// Security headers & correlation ID (no X-Frame-Options so AI Studio iframe works cleanly)
+app.use((req, res, next) => {
+  const correlationId = crypto.randomUUID().slice(0, 12);
+  (req as Request & { correlationId?: string }).correlationId = correlationId;
+  res.setHeader('X-Correlation-Id', correlationId);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   next();
@@ -240,6 +251,8 @@ app.get('/api/health', (_req, res) => {
   const aiConfigured = Boolean(aiKey && aiKey !== 'MY_GEMINI_API_KEY');
   res.json({
     ok: true,
+    version: APP_VERSION,
+    releaseLabel: RELEASE_LABEL,
     appMode: APP_MODE,
     envPolicy: ENV_POLICY,
     demoLoginEnabled: DEMO_LOGIN_ENABLED,
@@ -1719,6 +1732,92 @@ app.patch('/api/admin/flags/:id', requireAuth, requireAdmin, (req, res) => {
   res.json({ flag });
 });
 
+// --- V7.0 Admin Integration Readiness Center (never exposes secret values) ---
+app.get('/api/admin/integrations', requireAuth, requireAdmin, (_req, res) => {
+  res.json(getIntegrationReadinessList(APP_MODE));
+});
+
+app.post('/api/admin/integrations/:id/test', requireAuth, requireAdmin, async (req, res) => {
+  const id = req.params.id as IntegrationProviderId;
+  const result = await runIntegrationConnectivityTest(id, {
+    appMode: APP_MODE,
+    pingDb: id === 'supabase_demo' || id === 'supabase_official' ? () => supabaseRepo.ping() : undefined,
+  });
+  if (!result) {
+    res.status(404).json({ error: 'INTEGRATION_NOT_FOUND' });
+    return;
+  }
+  res.json({ integration: result });
+});
+
+// --- V7.0 Smart Booking 5.0 Multi-Service Preview (Server-Side Pricing & Rules) ---
+const BookingV5EvaluateSchema = z.object({
+  serviceIds: z.array(z.string().min(1)).min(1).max(6),
+  branchId: z.string().min(1),
+  professionalId: z.string().min(1),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  startTime: z.string().regex(/^\d{2}:\d{2}$/),
+  guestCount: z.number().int().min(1).max(20).default(1),
+  recurringWeeks: z.number().int().min(1).max(12).default(1),
+  allowWaitlist: z.boolean().default(true),
+  roomId: z.string().optional(),
+  equipmentId: z.string().optional(),
+  hoursBeforeCancellation: z.number().min(0).optional(),
+});
+
+app.post('/api/bookings/v5/evaluate', (req, res) => {
+  const parsed = BookingV5EvaluateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'INVALID_BOOKING_V5_INPUT' });
+    return;
+  }
+  const session = readSession(req);
+  const ds = getDatasetForSession(session);
+  const branch = ds.branches.find((b) => b.id === parsed.data.branchId);
+  if (!branch) {
+    res.status(404).json({ error: 'BRANCH_NOT_FOUND' });
+    return;
+  }
+  const matchedServices = parsed.data.serviceIds
+    .map((id) => ds.services.find((s) => s.id === id))
+    .filter((s): s is NonNullable<typeof s> => Boolean(s));
+  if (matchedServices.length !== parsed.data.serviceIds.length) {
+    res.status(404).json({ error: 'SERVICE_NOT_FOUND' });
+    return;
+  }
+  const evaluation = evaluateBookingV5({
+    services: matchedServices.map((s) => ({
+      id: s.id,
+      durationMinutes: s.durationMinutes,
+      prepMinutes: s.prepMinutes,
+      bufferMinutes: s.bufferMinutes,
+      priceVnd: s.priceVnd,
+      depositVnd: s.depositVnd,
+      capacity: s.capacity,
+      regulated: s.regulated,
+    })),
+    guestCount: parsed.data.guestCount,
+    date: parsed.data.date,
+    startTime: parsed.data.startTime,
+    branchOpenTime: branch.openTime,
+    branchCloseTime: branch.closeTime,
+    appointments: ds.appointments,
+    professionalId: parsed.data.professionalId,
+    roomId: parsed.data.roomId,
+    equipmentId: parsed.data.equipmentId,
+    recurringWeeks: parsed.data.recurringWeeks,
+    allowWaitlist: parsed.data.allowWaitlist,
+  });
+  const refundPreview =
+    parsed.data.hoursBeforeCancellation !== undefined
+      ? calculateRefundPolicyVnd({
+          paidAmountVnd: evaluation.requiredDepositVnd || evaluation.totalPriceVnd,
+          hoursBeforeAppointment: parsed.data.hoursBeforeCancellation,
+        })
+      : null;
+  res.json({ evaluation, refundPreview });
+});
+
 // --- Server-Side AI Concierge (with honest non-AI guided fallback when key unconfigured) ---
 const ConciergeSchema = z.object({
   message: z.string().min(1).max(600),
@@ -1892,6 +1991,13 @@ registerV5Routes(app, {
       hasBusiness: authz.workspaces.includes('business'),
     };
   },
+});
+
+// Safe API error envelope (never leak raw stack traces or internal details)
+app.use('/api', (err: unknown, req: Request, res: Response, _next: NextFunction) => {
+  const correlationId = (req as Request & { correlationId?: string }).correlationId || 'unknown';
+  console.error(`[API_ERROR ${correlationId}]`, err instanceof Error ? err.message : 'UNKNOWN');
+  res.status(500).json({ error: 'INTERNAL_SERVER_ERROR', correlationId });
 });
 
 // --- Vite Dev Middleware / Production Static Serve ---

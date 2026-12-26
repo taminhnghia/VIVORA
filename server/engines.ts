@@ -399,3 +399,183 @@ export function computeRealAvailableSlots(params: {
   };
 }
 
+// --- Smart Booking 5.0 Engine ---
+export interface BookingV5ServiceItem {
+  id: string;
+  durationMinutes: number;
+  prepMinutes: number;
+  bufferMinutes: number;
+  priceVnd: number;
+  depositVnd: number;
+  capacity: number;
+  regulated: boolean;
+}
+
+export interface StaffBreakWindow {
+  startTime: string; // HH:mm
+  endTime: string; // HH:mm
+  reason?: string;
+}
+
+export interface BookingV5EvaluationInput {
+  services: BookingV5ServiceItem[];
+  guestCount: number;
+  date: string; // YYYY-MM-DD
+  startTime: string; // HH:mm
+  tzOffset?: string;
+  branchOpenTime: string;
+  branchCloseTime: string;
+  branchHolidays?: string[];
+  staffBreaks?: StaffBreakWindow[];
+  appointments: (Appointment & { roomId?: string | null; equipmentId?: string | null; guestCount?: number })[];
+  holds?: BookingHoldRecord[];
+  professionalId: string;
+  roomId?: string | null;
+  equipmentId?: string | null;
+  nowMs?: number;
+  recurringWeeks?: number;
+  allowWaitlist?: boolean;
+}
+
+export interface BookingV5EvaluationResult {
+  allowed: boolean;
+  waitlistEligible: boolean;
+  reason:
+    | 'available'
+    | 'empty_services'
+    | 'regulated_locked'
+    | 'holiday_closed'
+    | 'outside_branch_hours'
+    | 'staff_break'
+    | 'capacity_exceeded'
+    | 'staff_overlap'
+    | 'room_overlap'
+    | 'equipment_overlap'
+    | 'hold_overlap';
+  totalServiceMinutes: number;
+  totalPrepMinutes: number;
+  totalBufferMinutes: number;
+  blockedDurationMinutes: number;
+  totalPriceVnd: number;
+  requiredDepositVnd: number;
+  recurringDates: string[];
+}
+
+export function expandRecurringDates(startDate: string, weeks: number): string[] {
+  const count = Math.max(1, Math.min(12, Math.floor(weeks || 1)));
+  const baseMs = Date.parse(`${startDate}T00:00:00Z`);
+  if (!Number.isFinite(baseMs)) return [startDate];
+  const dates: string[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const d = new Date(baseMs + i * 7 * 86_400_000);
+    dates.push(d.toISOString().slice(0, 10));
+  }
+  return dates;
+}
+
+export function calculateRefundPolicyVnd(params: {
+  paidAmountVnd: number;
+  hoursBeforeAppointment: number;
+  isNoShow?: boolean;
+}): { refundVnd: number; refundPercent: number; policyTier: 'full_refund' | 'partial_50' | 'non_refundable' } {
+  const paid = Math.max(0, Math.round(params.paidAmountVnd));
+  if (params.isNoShow || params.hoursBeforeAppointment < 4) {
+    return { refundVnd: 0, refundPercent: 0, policyTier: 'non_refundable' };
+  }
+  if (params.hoursBeforeAppointment >= 24) {
+    return { refundVnd: paid, refundPercent: 100, policyTier: 'full_refund' };
+  }
+  const refundVnd = Math.floor(paid * 0.5);
+  return { refundVnd, refundPercent: 50, policyTier: 'partial_50' };
+}
+
+export function evaluateBookingV5(input: BookingV5EvaluationInput): BookingV5EvaluationResult {
+  const tzOffset = input.tzOffset ?? '+07:00';
+  const guests = Math.max(1, Math.floor(input.guestCount || 1));
+  const recurringDates = expandRecurringDates(input.date, input.recurringWeeks ?? 1);
+
+  if (input.services.length === 0) {
+    return {
+      allowed: false,
+      waitlistEligible: false,
+      reason: 'empty_services',
+      totalServiceMinutes: 0,
+      totalPrepMinutes: 0,
+      totalBufferMinutes: 0,
+      blockedDurationMinutes: 0,
+      totalPriceVnd: 0,
+      requiredDepositVnd: 0,
+      recurringDates,
+    };
+  }
+
+  const totalServiceMinutes = input.services.reduce((sum, s) => sum + Math.max(15, Math.round(s.durationMinutes)), 0);
+  const totalPrepMinutes = Math.max(...input.services.map((s) => Math.max(0, Math.round(s.prepMinutes))));
+  const totalBufferMinutes = Math.max(...input.services.map((s) => Math.max(0, Math.round(s.bufferMinutes))));
+  const blockedDurationMinutes = totalPrepMinutes + totalServiceMinutes + totalBufferMinutes;
+  const totalPriceVnd = input.services.reduce((sum, s) => sum + Math.max(0, Math.round(s.priceVnd)), 0) * guests;
+  const requiredDepositVnd = input.services.reduce((sum, s) => sum + Math.max(0, Math.round(s.depositVnd)), 0) * guests;
+  const minCapacity = Math.min(...input.services.map((s) => Math.max(1, Math.round(s.capacity))));
+
+  const fail = (reason: BookingV5EvaluationResult['reason'], waitlistEligible = false): BookingV5EvaluationResult => ({
+    allowed: false,
+    waitlistEligible,
+    reason,
+    totalServiceMinutes,
+    totalPrepMinutes,
+    totalBufferMinutes,
+    blockedDurationMinutes,
+    totalPriceVnd,
+    requiredDepositVnd,
+    recurringDates,
+  });
+
+  if (input.services.some((s) => s.regulated)) return fail('regulated_locked', false);
+  if (guests > minCapacity) return fail('capacity_exceeded', Boolean(input.allowWaitlist));
+
+  const slotStartMin = Number(input.startTime.split(':')[0]) * 60 + Number(input.startTime.split(':')[1]);
+  const slotEndMin = slotStartMin + blockedDurationMinutes;
+  const openMin = Number(input.branchOpenTime.split(':')[0]) * 60 + Number(input.branchOpenTime.split(':')[1]);
+  const closeMin = Number(input.branchCloseTime.split(':')[0]) * 60 + Number(input.branchCloseTime.split(':')[1]);
+  if (slotStartMin < openMin || slotEndMin > closeMin) return fail('outside_branch_hours', false);
+
+  for (const brk of input.staffBreaks ?? []) {
+    const bStart = Number(brk.startTime.split(':')[0]) * 60 + Number(brk.startTime.split(':')[1]);
+    const bEnd = Number(brk.endTime.split(':')[0]) * 60 + Number(brk.endTime.split(':')[1]);
+    if (slotStartMin < bEnd && slotEndMin > bStart) return fail('staff_break', Boolean(input.allowWaitlist));
+  }
+
+  for (const d of recurringDates) {
+    if ((input.branchHolidays ?? []).includes(d)) return fail('holiday_closed', false);
+    const conflict = hasBookingConflictV4({
+      appointments: input.appointments,
+      holds: input.holds,
+      professionalId: input.professionalId,
+      roomId: input.roomId,
+      equipmentId: input.equipmentId,
+      date: d,
+      startTime: input.startTime,
+      durationMinutes: blockedDurationMinutes,
+      tzOffset,
+      nowMs: input.nowMs,
+    });
+    if (conflict.conflict) {
+      return fail(conflict.reason === 'none' ? 'staff_overlap' : conflict.reason, Boolean(input.allowWaitlist));
+    }
+  }
+
+  return {
+    allowed: true,
+    waitlistEligible: false,
+    reason: 'available',
+    totalServiceMinutes,
+    totalPrepMinutes,
+    totalBufferMinutes,
+    blockedDurationMinutes,
+    totalPriceVnd,
+    requiredDepositVnd,
+    recurringDates,
+  };
+}
+
+
