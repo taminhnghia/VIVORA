@@ -2,6 +2,27 @@
 
 All notable changes to **VIVORA** are documented in this file.
 
+## [7.2.0] - 2026-12-26
+
+### Fixed
+- **Recurring CI Asset Pipeline Failure (GitHub Actions run `51940795291`)**: Wired `sync:assets` deterministically ahead of `validate:assets` in `.github/workflows/ci.yml`, `package.json` (`build` & `prepare:assets`), and `vercel.json` (`buildCommand`) so `public/images/vivora_service_hair_spa.jpg`, `vivora_service_nail_studio.jpg`, and `vivora_service_yoga_wellness.jpg` are always restored from `src/assets/images/` before validation and Vite bundling.
+- **Sandbox Ownership Spoofing Guard (`POST /api/demo/session`)**: Removed acceptance of client-supplied `workspaceId`; `demoWorkspaceId` is now strictly derived from the server-verified existing session or generated fresh with `crypto.randomUUID()`.
+- **Global Mutable State Elimination**: Replaced process-global `scenarioOverrides`, `executionLogs`, `activeSyntheticDataset`, `syntheticGenerationLogs`, and `configByScope` with strictly workspace-scoped Maps cleared atomically on `POST /api/demo/reset`.
+
+### Added
+- **Real 12-Scenario Business Workflow Engine (`server/workflowEngine.ts`)**: Upgraded `/experience` from static stubs to real mutations for Scenarios `A–L` supporting full & step-by-step execution (`stepLimit`), generated record IDs, before/after state snapshots, audit events, financial reconciliation, policy snapshots, recovery instructions, and strict PayOS failure blocking (`A` & `C`).
+- **Scoped 12 Simulation Adapters & Outbox (`server/simulationAdapters.ts`)**: Connected PayOS, SMTP, SMS, Push, Shipping, and Webhook delivery to scoped sandbox workflows with idempotency key deduplication and `GET /api/admin/simulations/outbox`. Strictly disabled in `official` mode (`SIMULATION_DISABLED_IN_OFFICIAL`).
+- **35-Domain Configuration Center (`server/configCenter.ts`)**: Editable typed settings across all 35 domains (`PATCH /api/admin/config-center/domain/:domainKey`), draft/preview/publish/restore lifecycle, effective dates, branch override inheritance, immutable policy snapshots, inconsistent cancellation window guard (`INCONSISTENT_CANCELLATION_WINDOW`), and configurable tax disclaimer.
+- **Pure 5-Language V7.2 Localization (`src/i18n/v72Strings.ts`)**: Full `vi-VN`, `en`, `zh-CN`, `ja-JP`, and `ko-KR` coverage for all 12 scenarios, 12 adapters, 35 config domains, statuses, and UI controls.
+- **Playwright E2E Spec & V7.2 Tests**: Added `playwright.config.ts`, `tests/e2e/vivora-v72.spec.ts`, and 4 new automated unit tests in `tests/run_tests.ts`.
+- **V7.2 Documentation Suite**: Added `V7.2_IMPLEMENTATION_REPORT.md`, `V7.2_BUSINESS_SCENARIO_MATRIX.md`, `V7.2_CONFIGURATION_MATRIX.md`, `V7.2_E2E_REPORT.md`, `V7.2_SECURITY_REPORT.md`, `V7.2_SERVICE_SETUP.md`, and `V7.2_GO_LIVE_CHECKLIST.md`.
+
+### Known External Blockers
+- No Git push / GitHub Actions remote execution token inside this sandbox (cannot run remote CI directly).
+- No Vercel deployment token inside this sandbox (`https://vivora-asia.vercel.app/` not redeployed externally).
+- Playwright browser binaries are not installed in this sandbox (`tests/e2e/vivora-v72.spec.ts` authored, execution `BLOCKED` locally).
+- Live Supabase Demo/Official, Google OAuth, PayOS, SMTP, SMS, Gemini, and Sentry credentials not provisioned in this sandbox.
+
 ## [7.0.0] - 2026-12-26
 
 ### Fixed

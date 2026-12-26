@@ -1,8 +1,8 @@
 export const APP_NAME = 'VIVORA';
 export const APP_PACKAGE_NAME = 'vivora';
-export const APP_VERSION = '7.1.0';
-export const RELEASE_LABEL = 'VIVORA V7.1 Full Experience Build';
-export const BASELINE_COMMIT = 'dc7065c12eca79c17e063606782e6115d9143368';
+export const APP_VERSION = '7.2.0';
+export const RELEASE_LABEL = 'VIVORA V7.2 Real Business Experience';
+export const BASELINE_COMMIT = 'fc64fd68ba5f0b3a4c7e2ee3f243b624d62350c0';
 
 export const TOOLCHAIN_PINS = {
   node: '22',

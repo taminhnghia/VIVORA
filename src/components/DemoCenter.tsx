@@ -12,6 +12,7 @@ import {
 import React, { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext.tsx';
 import { formatNumber, formatVnd } from '../i18n/index.ts';
+import { V72_STRINGS } from '../i18n/v72Strings.ts';
 
 type PresetKey = 'small' | 'presentation_demo' | 'standard' | 'large';
 
@@ -137,23 +138,50 @@ const EXTRA_PERSONA_META: Record<string, { label: string; desc: string; org: str
 };
 
 const GUIDED_SCENARIO_LIST = [
-  { id: 'A', role: 'consumer', title: 'Consumer Discovery to Loyalty Earn', desc: 'Find a verified spa service, evaluate Booking 5.0 slots, simulate checkout, and credit VP points.' },
-  { id: 'B', role: 'family_manager', title: 'Family Caregiver Delegated Booking', desc: 'Book for a family member while keeping care preferences separated from commercial CRM.' },
-  { id: 'C', role: 'business_owner', title: 'Multi-Branch Spa Operations & POS', desc: 'Check branch occupancy, deposit rules, retail inventory deduction, and commission math.' },
-  { id: 'D', role: 'student', title: 'Academy Enrollment to QR Credential', desc: 'Enroll in a VIVORA Academy course, pass assessments, and preview QR verification.' },
-  { id: 'E', role: 'supplier', title: 'Supplier Restock & Low-Stock Alert', desc: 'Respond to low-stock botanical serum alerts, create wholesale PO, and simulate shipping.' },
-  { id: 'F', role: 'affiliate', title: 'Creator Referral & Commission Flow', desc: 'Track attribution code, compute 5% integer VND commission, and review pending payout.' },
-  { id: 'G', role: 'recruiter', title: 'Recruiter & Talent Matching (ViecAI)', desc: 'Review verified academy credentials and shortlist matching spa & wellness specialists.' },
-  { id: 'H', role: 'platform_admin', title: 'Governance, Policy Change & Simulations', desc: 'Toggle PayOS simulation to TIMEOUT, adjust cancellation policy, and verify live refund math.' },
+  { id: 'A', role: 'consumer' },
+  { id: 'B', role: 'business_owner' },
+  { id: 'C', role: 'consumer' },
+  { id: 'D', role: 'student' },
+  { id: 'E', role: 'marketing' },
+  { id: 'F', role: 'platform_admin' },
+  { id: 'G', role: 'family_manager' },
+  { id: 'H', role: 'supplier' },
+  { id: 'I', role: 'consumer' },
+  { id: 'J', role: 'branch_manager' },
+  { id: 'K', role: 'consumer' },
+  { id: 'L', role: 'customer_support' },
 ];
 
+interface ScenarioStepResult {
+  step: number;
+  code: string;
+  recordId: string | null;
+  status: 'COMPLETED' | 'FAILED' | 'BLOCKED';
+  beforeState: Record<string, unknown>;
+  afterState: Record<string, unknown>;
+  auditEventId: string;
+  recoveryAction?: string;
+}
+
 interface ScenarioRunResult {
+  runId: string;
   scenarioId: string;
-  title: string;
+  status: 'COMPLETED' | 'FAILED' | 'PARTIAL';
   simulated: boolean;
   externalCallMade: boolean;
-  steps: { step: number; label: string; status: string }[];
-  activeRefundSample: { refundVnd: number; refundPercent: number; policyTier: string };
+  completedStepCount: number;
+  totalSteps: number;
+  createdRecordIds: string[];
+  steps: ScenarioStepResult[];
+  financialReconciliation: {
+    grossVnd: number;
+    discountVnd: number;
+    netCollectedVnd: number;
+    refundedVnd: number;
+    commissionVnd: number;
+    pointsDelta: number;
+  };
+  recoveryAction?: string;
 }
 
 const ENTITY_OPTIONS = [
@@ -186,6 +214,8 @@ export const DemoCenter: React.FC = () => {
   const [resetting, setResetting] = useState(false);
   const [runningScenarioId, setRunningScenarioId] = useState<string | null>(null);
   const [scenarioResults, setScenarioResults] = useState<Record<string, ScenarioRunResult>>({});
+  const [paymentOutcome, setPaymentOutcome] = useState<'SUCCESS' | 'FAILED' | 'TIMEOUT'>('SUCCESS');
+  const v72 = V72_STRINGS[locale];
 
   // Test Data Control Center state
   const [status, setStatus] = useState<TestDataStatusPayload | null>(null);
@@ -261,14 +291,15 @@ export const DemoCenter: React.FC = () => {
     }
   };
 
-  const handleRunScenario = async (scenarioId: string) => {
+  const handleRunScenario = async (scenarioId: string, stepLimit?: number) => {
     setRunningScenarioId(scenarioId);
     try {
       const res = await apiFetch<ScenarioRunResult>(`/api/experience/scenario/${scenarioId}`, {
         method: 'POST',
+        body: JSON.stringify({ paymentScenario: paymentOutcome, stepLimit }),
       });
       setScenarioResults((prev) => ({ ...prev, [scenarioId]: res }));
-      pushToast(`[SIMULATED] Scenario ${scenarioId} completed`, 'success');
+      pushToast(`${scenarioId} · ${res.status}`, res.status === 'FAILED' ? 'error' : 'success');
     } catch (err) {
       pushToast(err instanceof Error ? err.message : t.common.error, 'error');
     } finally {
@@ -469,61 +500,98 @@ export const DemoCenter: React.FC = () => {
         </div>
       )}
 
-      {/* Guided Business Scenarios A–H */}
+      {/* Real 12-Scenario Business Workflow Engine (A–L) */}
       {activeTab === 'scenarios' && (
-        <div className="grid md:grid-cols-2 gap-4">
-          {GUIDED_SCENARIO_LIST.map((sc) => {
-            const res = scenarioResults[sc.id];
-            return (
-              <div
-                key={sc.id}
-                className="p-5 bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl space-y-3"
+        <div className="space-y-4">
+          <div className="px-4 py-2.5 rounded-xl bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <span className="text-[#53615D] dark:text-[#B5C1BC]">{v72.experience.tempSandboxNote}</span>
+            <label className="inline-flex items-center gap-2">
+              <span className="text-[#6F7D79]">{v72.experience.paymentOutcomeLabel}:</span>
+              <select
+                value={paymentOutcome}
+                onChange={(e) => setPaymentOutcome(e.target.value as 'SUCCESS' | 'FAILED' | 'TIMEOUT')}
+                className="px-2 py-1 rounded border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-[#FFFFFF] dark:bg-[#111715] font-mono text-xs"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="font-mono text-[11px] font-semibold text-[#164B43] dark:text-[#8EAEA0]">
-                      SCENARIO {sc.id} · {sc.role}
-                    </div>
-                    <h3 className="text-sm font-semibold text-[#222D2A] dark:text-[#EDEAE2] mt-0.5">{sc.title}</h3>
-                  </div>
-                  <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#F8F5ED] dark:bg-[#202A27] text-[#9B6418] dark:text-[#E3BA78]">
-                    SIMULATED
-                  </span>
-                </div>
-                <p className="text-xs text-[#53615D] dark:text-[#B5C1BC] leading-relaxed">{sc.desc}</p>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    onClick={() => void handleRunScenario(sc.id)}
-                    disabled={runningScenarioId === sc.id}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] text-xs font-semibold cursor-pointer disabled:opacity-50"
-                  >
-                    <Play className="w-3 h-3" />
-                    {runningScenarioId === sc.id ? 'Running…' : 'Simulate Steps'}
-                  </button>
-                  <button
-                    onClick={() => void handleEnter(sc.role)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 text-xs font-medium cursor-pointer"
-                  >
-                    Enter Role
-                    <ArrowRight className="w-3 h-3" />
-                  </button>
-                </div>
-                {res && (
-                  <div className="p-3 rounded-lg bg-[#F8F5ED] dark:bg-[#202A27] space-y-1.5 text-[11px]">
-                    {res.steps.map((st) => (
-                      <div key={st.step} className="flex items-center justify-between gap-2">
-                        <span className="text-[#222D2A] dark:text-[#EDEAE2]">{st.step}. {st.label}</span>
-                        <span className="font-mono text-[#1D634E] dark:text-[#79C4A8] shrink-0">OK</span>
+                <option value="SUCCESS">{v72.scenarioStatus.SUCCESS}</option>
+                <option value="FAILED">{v72.scenarioStatus.FAILED}</option>
+                <option value="TIMEOUT">{v72.scenarioStatus.TIMEOUT}</option>
+              </select>
+            </label>
+          </div>
+          <div className="grid md:grid-cols-2 gap-4">
+            {GUIDED_SCENARIO_LIST.map((sc) => {
+              const info = v72.scenarios[sc.id];
+              const res = scenarioResults[sc.id];
+              const nextStep = res && res.completedStepCount < res.totalSteps ? res.completedStepCount + 1 : 1;
+              return (
+                <div
+                  key={sc.id}
+                  className="p-4 bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-mono text-[11px] font-semibold text-[#164B43] dark:text-[#8EAEA0]">
+                        {sc.id} · {sc.role}
                       </div>
-                    ))}
-                    <div className="pt-1 border-t border-[#222D2A]/10 font-mono text-[#6F7D79]">
-                      Live refund policy sample (12h before 1,000,000₫): {formatVnd(res.activeRefundSample.refundVnd, locale)} ({res.activeRefundSample.refundPercent}%)
+                      <h3 className="text-sm font-semibold text-[#222D2A] dark:text-[#EDEAE2] mt-0.5">{info?.title || sc.id}</h3>
                     </div>
+                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#F8F5ED] dark:bg-[#202A27] text-[#9B6418] dark:text-[#E3BA78] shrink-0">
+                      {res ? res.status : 'LIVE SANDBOX'}
+                    </span>
                   </div>
-                )}
-              </div>
-            );
-          })}
+                  <p className="text-xs text-[#53615D] dark:text-[#B5C1BC] leading-relaxed">{info?.desc}</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={() => void handleRunScenario(sc.id)}
+                      disabled={runningScenarioId === sc.id}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      <Play className="w-3 h-3" />
+                      {runningScenarioId === sc.id ? t.common.loading : v72.experience.runFull}
+                    </button>
+                    <button
+                      onClick={() => void handleRunScenario(sc.id, nextStep)}
+                      disabled={runningScenarioId === sc.id}
+                      className="px-2.5 py-1.5 rounded-lg border border-[#164B43]/30 text-[#164B43] dark:text-[#8EAEA0] text-xs font-medium cursor-pointer disabled:opacity-50"
+                    >
+                      {v72.experience.runNextStep} ({nextStep})
+                    </button>
+                    <button
+                      onClick={() => void handleEnter(sc.role)}
+                      className="px-2.5 py-1.5 rounded-lg border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 text-xs font-medium cursor-pointer"
+                    >
+                      {v72.experience.enterRole}
+                    </button>
+                  </div>
+                  {res && (
+                    <div className="p-3 rounded-lg bg-[#F8F5ED] dark:bg-[#202A27] space-y-1.5 text-[11px]">
+                      {res.steps.map((st) => (
+                        <div key={st.step} className="space-y-0.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[#222D2A] dark:text-[#EDEAE2]">{st.step}. {st.code}</span>
+                            <span className={`font-mono font-semibold shrink-0 ${st.status === 'COMPLETED' ? 'text-[#1D634E] dark:text-[#79C4A8]' : 'text-[#9B3030]'}`}>
+                              {st.status === 'COMPLETED' ? v72.experience.statusOk : v72.experience.statusFailed}
+                            </span>
+                          </div>
+                          <div className="font-mono text-[10px] text-[#6F7D79] break-all">
+                            ID: {st.recordId || '—'} · Audit: {st.auditEventId}
+                          </div>
+                        </div>
+                      ))}
+                      {res.recoveryAction && (
+                        <div className="pt-1 text-[#9B3030] font-medium">
+                          {v72.experience.recoveryLabel}: {res.recoveryAction}
+                        </div>
+                      )}
+                      <div className="pt-1.5 border-t border-[#222D2A]/10 font-mono text-[10px] text-[#6F7D79]">
+                        {v72.experience.reconciliation}: Net {formatVnd(res.financialReconciliation.netCollectedVnd, locale)} · Refund {formatVnd(res.financialReconciliation.refundedVnd, locale)} · Comm {formatVnd(res.financialReconciliation.commissionVnd, locale)} · VP {res.financialReconciliation.pointsDelta >= 0 ? `+${res.financialReconciliation.pointsDelta}` : res.financialReconciliation.pointsDelta}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 

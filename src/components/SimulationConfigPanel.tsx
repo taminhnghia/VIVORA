@@ -3,11 +3,14 @@ import {
   RotateCcw,
   ShieldAlert,
   Sliders,
+  Inbox,
+  History,
   Zap,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext.tsx';
 import { formatDate, formatVnd } from '../i18n/index.ts';
+import { V72_STRINGS } from '../i18n/v72Strings.ts';
 
 interface SimulationAdapterItem {
   id: string;
@@ -26,17 +29,31 @@ interface SimulationLogItem {
   scenario: string;
   simulated: boolean;
   externalCallMade: boolean;
+  deduplicated?: boolean;
   latencyMs: number;
   message: string;
   timestamp: string;
 }
 
+interface OutboxItem {
+  id: string;
+  channel: string;
+  recipient: string;
+  subject: string;
+  body: string;
+  status: string;
+  createdAt: string;
+}
+
 interface SimulationStatePayload {
   appMode: 'build' | 'demo' | 'official';
+  scopeKey: string;
   simulatedOnly: boolean;
   externalCallsBlocked: boolean;
   adapters: SimulationAdapterItem[];
   recentLogs: SimulationLogItem[];
+  outboxCount: number;
+  outbox: OutboxItem[];
 }
 
 interface ConfigDomainItem {
@@ -44,14 +61,29 @@ interface ConfigDomainItem {
   label: string;
   group: string;
   affectsDownstream: boolean;
+  requiredPermission: string;
   description: string;
+  defaultSettings: Record<string, string | number | boolean>;
+}
+
+interface ConfigRevisionItem {
+  revisionId: string;
+  version: number;
+  publishedAt: string;
+  effectiveDate: string;
+  actorId: string;
+  note: string;
 }
 
 interface RuntimeConfigPayload {
   appMode: 'build' | 'demo' | 'official';
   scopeKey: string;
   domainCount: number;
+  activeVersion: number;
+  hasUnpublishedChanges: boolean;
   domains: ConfigDomainItem[];
+  domainSettings: Record<string, Record<string, string | number | boolean>>;
+  revisions: ConfigRevisionItem[];
   values: {
     cancellationPolicy: {
       fullRefundHours: number;
@@ -74,6 +106,7 @@ interface RuntimeConfigPayload {
     taxPolicy: {
       vatPercent: number;
       pricesIncludeVat: boolean;
+      configurableDisclaimer: boolean;
     };
     loyaltyPolicy: {
       vndPerPoint: number;
@@ -81,10 +114,12 @@ interface RuntimeConfigPayload {
       allowStackWithVoucher: boolean;
     };
   };
+  draft: RuntimeConfigPayload['values'];
 }
 
 interface PolicyPreviewResult {
   scopeKey: string;
+  branchId: string | null;
   refund: {
     refundVnd: number;
     refundPercent: number;
@@ -94,13 +129,20 @@ interface PolicyPreviewResult {
 
 export const SimulationConfigPanel: React.FC = () => {
   const { locale, apiFetch, pushToast, publicData } = useApp();
+  const s = V72_STRINGS[locale].config;
+  const adapterTexts = V72_STRINGS[locale].adapters;
+  const scenarioLabels = V72_STRINGS[locale].scenarioStatus;
+  const domainLabels = V72_STRINGS[locale].domains;
+
   const [simState, setSimState] = useState<SimulationStatePayload | null>(null);
   const [configState, setConfigState] = useState<RuntimeConfigPayload | null>(null);
-  const [subTab, setSubTab] = useState<'adapters' | 'config'>('adapters');
+  const [subTab, setSubTab] = useState<'adapters' | 'outbox' | 'domains' | 'revisions'>('adapters');
   const [runningId, setRunningId] = useState<string | null>(null);
-  const [savingPolicy, setSavingPolicy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [selectedBranchId, setSelectedBranchId] = useState<string>('');
+  const [effectiveDate, setEffectiveDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [expandedDomain, setExpandedDomain] = useState<string | null>('cancellation_policies');
 
-  // Editable policy drafts
   const [cancelDraft, setCancelDraft] = useState({
     fullRefundHours: 24,
     partialRefundHours: 4,
@@ -114,23 +156,22 @@ export const SimulationConfigPanel: React.FC = () => {
     maxRecurringWeeks: 12,
     allowWaitlist: true,
   });
-
-  // Live downstream preview state
+  const [domainDrafts, setDomainDrafts] = useState<Record<string, Record<string, string | number | boolean>>>({});
   const [previewAmount, setPreviewAmount] = useState(1_000_000);
   const [previewHours, setPreviewHours] = useState(12);
   const [previewResult, setPreviewResult] = useState<PolicyPreviewResult | null>(null);
 
   const isOfficial = publicData?.appMode === 'official';
 
-  const loadPreview = useCallback(async (paidAmountVnd: number, hoursBeforeAppointment: number) => {
+  const loadPreview = useCallback(async (paidAmountVnd: number, hoursBeforeAppointment: number, branchId?: string) => {
     try {
       const res = await apiFetch<PolicyPreviewResult>('/api/config/policy-preview', {
         method: 'POST',
-        body: JSON.stringify({ paidAmountVnd, hoursBeforeAppointment }),
+        body: JSON.stringify({ paidAmountVnd, hoursBeforeAppointment, branchId: branchId || undefined }),
       });
       setPreviewResult(res);
     } catch {
-      // silent
+      // ignore preview error
     }
   }, [apiFetch]);
 
@@ -143,13 +184,14 @@ export const SimulationConfigPanel: React.FC = () => {
       ]);
       setSimState(sim);
       setConfigState(cfg);
-      setCancelDraft(cfg.values.cancellationPolicy);
-      setBookingDraft(cfg.values.bookingPolicy);
-      await loadPreview(previewAmount, previewHours);
+      setCancelDraft(cfg.draft.cancellationPolicy);
+      setBookingDraft(cfg.draft.bookingPolicy);
+      setDomainDrafts(cfg.domainSettings);
+      await loadPreview(previewAmount, previewHours, selectedBranchId);
     } catch (err) {
-      pushToast(err instanceof Error ? err.message : 'Unable to load simulations', 'error');
+      pushToast(err instanceof Error ? err.message : 'ERROR', 'error');
     }
-  }, [apiFetch, isOfficial, loadPreview, previewAmount, previewHours, pushToast]);
+  }, [apiFetch, isOfficial, loadPreview, previewAmount, previewHours, pushToast, selectedBranchId]);
 
   useEffect(() => {
     void loadAll();
@@ -159,12 +201,8 @@ export const SimulationConfigPanel: React.FC = () => {
     return (
       <div className="p-8 rounded-xl border border-[#9B3030]/30 bg-[#FFFFFF] dark:bg-[#18201E] text-center space-y-2">
         <ShieldAlert className="w-6 h-6 mx-auto text-[#9B3030]" />
-        <h2 className="text-base font-semibold text-[#222D2A] dark:text-[#EDEAE2]">
-          Simulation Adapters Disabled in OFFICIAL Mode
-        </h2>
-        <p className="text-xs text-[#6F7D79] max-w-md mx-auto">
-          All synthetic simulation adapters are strictly blocked in production official mode.
-        </p>
+        <h2 className="text-base font-semibold text-[#222D2A] dark:text-[#EDEAE2]">{s.officialBlockedTitle}</h2>
+        <p className="text-xs text-[#6F7D79] max-w-md mx-auto">{s.officialBlockedDesc}</p>
       </div>
     );
   }
@@ -176,17 +214,10 @@ export const SimulationConfigPanel: React.FC = () => {
         body: JSON.stringify({ scenario }),
       });
       setSimState((prev) =>
-        prev
-          ? {
-              ...prev,
-              adapters: prev.adapters.map((a) =>
-                a.id === adapterId ? { ...a, activeScenario: scenario } : a
-              ),
-            }
-          : prev
+        prev ? { ...prev, adapters: prev.adapters.map((a) => (a.id === adapterId ? { ...a, activeScenario: scenario } : a)) } : prev
       );
     } catch (err) {
-      pushToast(err instanceof Error ? err.message : 'Failed to update scenario', 'error');
+      pushToast(err instanceof Error ? err.message : 'ERROR', 'error');
     }
   };
 
@@ -195,149 +226,169 @@ export const SimulationConfigPanel: React.FC = () => {
     try {
       const res = await apiFetch<{ log: SimulationLogItem }>(`/api/admin/simulations/${adapterId}/run`, {
         method: 'POST',
-        body: JSON.stringify({ scenario }),
+        body: JSON.stringify({
+          scenario,
+          idempotencyKey: adapterId === 'webhook_delivery' ? `wh_demo_${adapterId}_${scenario}` : undefined,
+        }),
       });
-      setSimState((prev) =>
-        prev ? { ...prev, recentLogs: [res.log, ...prev.recentLogs].slice(0, 30) } : prev
-      );
-      pushToast(`[SIMULATED] ${res.log.adapterName} → ${res.log.scenario}`, 'success');
+      const updated = await apiFetch<SimulationStatePayload>('/api/admin/simulations');
+      setSimState(updated);
+      pushToast(`${adapterTexts[adapterId]?.name || adapterId} → ${scenarioLabels[res.log.scenario] || res.log.scenario}`, 'success');
     } catch (err) {
-      pushToast(err instanceof Error ? err.message : 'Simulation failed', 'error');
+      pushToast(err instanceof Error ? err.message : 'ERROR', 'error');
     } finally {
       setRunningId(null);
     }
   };
 
-  const handleSaveCancellationPolicy = async () => {
-    setSavingPolicy(true);
+  const handleSavePolicy = async (section: 'cancellationPolicy' | 'bookingPolicy', mode: 'draft' | 'publish') => {
+    setSaving(true);
     try {
-      const res = await apiFetch<RuntimeConfigPayload>('/api/admin/config-center/cancellationPolicy', {
+      const payload = section === 'cancellationPolicy' ? cancelDraft : bookingDraft;
+      const res = await apiFetch<RuntimeConfigPayload>(`/api/admin/config-center/${section}`, {
         method: 'PATCH',
-        body: JSON.stringify(cancelDraft),
+        body: JSON.stringify({ ...payload, mode, branchId: selectedBranchId || undefined }),
       });
-      setConfigState((prev) => (prev ? { ...prev, values: res.values } : prev));
-      await loadPreview(previewAmount, previewHours);
-      pushToast('Cancellation policy updated — refund preview recalculated', 'success');
+      setConfigState(res);
+      await loadPreview(previewAmount, previewHours, selectedBranchId);
+      pushToast(mode === 'draft' ? s.draftBadge : s.publishedBadge, 'success');
     } catch (err) {
-      pushToast(err instanceof Error ? err.message : 'Failed to save policy', 'error');
+      pushToast(err instanceof Error ? err.message : 'ERROR', 'error');
     } finally {
-      setSavingPolicy(false);
+      setSaving(false);
     }
   };
 
-  const handleSaveBookingPolicy = async () => {
-    setSavingPolicy(true);
+  const handleSaveDomain = async (domainKey: string) => {
+    setSaving(true);
     try {
-      const res = await apiFetch<RuntimeConfigPayload>('/api/admin/config-center/bookingPolicy', {
+      const res = await apiFetch<RuntimeConfigPayload>(`/api/admin/config-center/domain/${domainKey}`, {
         method: 'PATCH',
-        body: JSON.stringify(bookingDraft),
+        body: JSON.stringify(domainDrafts[domainKey] || {}),
       });
-      setConfigState((prev) => (prev ? { ...prev, values: res.values } : prev));
-      pushToast('Booking policy updated — Booking 5.0 defaults active', 'success');
+      setConfigState(res);
+      setCancelDraft(res.draft.cancellationPolicy);
+      setBookingDraft(res.draft.bookingPolicy);
+      await loadPreview(previewAmount, previewHours, selectedBranchId);
+      pushToast(`${domainLabels[domainKey] || domainKey} · ${s.publishedBadge}`, 'success');
     } catch (err) {
-      pushToast(err instanceof Error ? err.message : 'Failed to save policy', 'error');
+      pushToast(err instanceof Error ? err.message : 'ERROR', 'error');
     } finally {
-      setSavingPolicy(false);
+      setSaving(false);
+    }
+  };
+
+  const handlePublishDraft = async () => {
+    setSaving(true);
+    try {
+      const res = await apiFetch<RuntimeConfigPayload>('/api/admin/config-center/publish', {
+        method: 'POST',
+        body: JSON.stringify({ effectiveDate }),
+      });
+      setConfigState(res);
+      await loadPreview(previewAmount, previewHours, selectedBranchId);
+      pushToast(`v${res.activeVersion} · ${s.publishedBadge}`, 'success');
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'ERROR', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRestoreRevision = async (revisionId: string) => {
+    setSaving(true);
+    try {
+      const res = await apiFetch<RuntimeConfigPayload>(`/api/admin/config-center/restore/${revisionId}`, {
+        method: 'POST',
+      });
+      setConfigState(res);
+      setCancelDraft(res.values.cancellationPolicy);
+      setBookingDraft(res.values.bookingPolicy);
+      setDomainDrafts(res.domainSettings);
+      await loadPreview(previewAmount, previewHours, selectedBranchId);
+      pushToast(`v${res.activeVersion} · ${s.restoreBtn}`, 'success');
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'ERROR', 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleResetConfig = async () => {
-    const res = await apiFetch<{ values: RuntimeConfigPayload['values'] }>('/api/admin/config-center/reset', {
-      method: 'POST',
-    });
-    setConfigState((prev) => (prev ? { ...prev, values: res.values } : prev));
+    const res = await apiFetch<RuntimeConfigPayload>('/api/admin/config-center/reset', { method: 'POST' });
+    setConfigState(res);
     setCancelDraft(res.values.cancellationPolicy);
     setBookingDraft(res.values.bookingPolicy);
-    await loadPreview(previewAmount, previewHours);
-    pushToast('Configuration policies reset to defaults', 'success');
+    setDomainDrafts(res.domainSettings);
+    await loadPreview(previewAmount, previewHours, selectedBranchId);
+    pushToast(s.resetAllBtn, 'success');
   };
 
+  const branches = publicData?.branches ?? [];
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="font-display text-2xl font-semibold text-[#222D2A] dark:text-[#EDEAE2]">
-            Simulation Adapters & Configuration Center
-          </h2>
-          <p className="text-xs text-[#6F7D79] mt-0.5">
-            12 sandboxed adapters (zero real external calls) · 35 configuration domains with live policy calculation impact.
-          </p>
+          <h2 className="font-display text-xl md:text-2xl font-semibold text-[#222D2A] dark:text-[#EDEAE2]">{s.title}</h2>
+          <p className="text-xs text-[#6F7D79] mt-0.5">{s.subtitle}</p>
         </div>
-        <div className="flex items-center gap-1 p-1 bg-[#EFEBE1] dark:bg-[#18201E] rounded-lg">
-          <button
-            onClick={() => setSubTab('adapters')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded cursor-pointer ${
-              subTab === 'adapters' ? 'bg-[#FFFFFF] dark:bg-[#202A27] text-[#164B43] dark:text-[#EDEAE2]' : 'text-[#53615D]'
-            }`}
-          >
-            <Zap className="w-3.5 h-3.5" />
-            12 Simulation Adapters
-          </button>
-          <button
-            onClick={() => setSubTab('config')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded cursor-pointer ${
-              subTab === 'config' ? 'bg-[#FFFFFF] dark:bg-[#202A27] text-[#164B43] dark:text-[#EDEAE2]' : 'text-[#53615D]'
-            }`}
-          >
-            <Sliders className="w-3.5 h-3.5" />
-            35 Config Domains
-          </button>
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-[#EFEBE1] dark:bg-[#18201E] rounded-lg">
+          {([
+            ['adapters', s.adaptersTab, Zap],
+            ['outbox', `${s.outboxTab} (${simState?.outboxCount ?? 0})`, Inbox],
+            ['domains', s.domainsTab, Sliders],
+            ['revisions', `${s.revisionsTab} (${configState?.revisions.length ?? 0})`, History],
+          ] as const).map(([key, label, Icon]) => (
+            <button
+              key={key}
+              onClick={() => setSubTab(key)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded cursor-pointer whitespace-nowrap ${
+                subTab === key ? 'bg-[#FFFFFF] dark:bg-[#202A27] text-[#164B43] dark:text-[#EDEAE2]' : 'text-[#53615D]'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              {label}
+            </button>
+          ))}
         </div>
       </div>
 
       {subTab === 'adapters' && (
-        <div className="space-y-5">
+        <div className="space-y-4">
           <div className="bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl overflow-hidden">
-            <div className="px-5 py-3 border-b border-[#222D2A]/10 dark:border-[#EDEAE2]/10 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-semibold text-[#222D2A] dark:text-[#EDEAE2]">
-                Safe Sandbox Simulation Matrix ({simState?.adapters.length ?? 0}/12)
-              </span>
-              <span className="font-mono text-[11px] text-[#9B6418] dark:text-[#E3BA78]">
-                SIMULATED ONLY · EXTERNAL CALLS BLOCKED
-              </span>
+            <div className="px-4 py-2.5 border-b border-[#222D2A]/10 dark:border-[#EDEAE2]/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[#222D2A] dark:text-[#EDEAE2]">{s.adaptersTab} ({simState?.adapters.length ?? 0}/12)</span>
+              <span className="font-mono text-[10px] text-[#9B6418] dark:text-[#E3BA78]">{s.simulatedOnlyBanner}</span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
-                <thead className="border-b border-[#222D2A]/10 dark:border-[#EDEAE2]/10 text-[#6F7D79]">
-                  <tr>
-                    <th className="text-left px-4 py-2.5 font-medium">Adapter</th>
-                    <th className="text-left px-4 py-2.5 font-medium">Category</th>
-                    <th className="text-left px-4 py-2.5 font-medium">Scenario</th>
-                    <th className="text-right px-4 py-2.5 font-medium">Action</th>
-                  </tr>
-                </thead>
                 <tbody className="divide-y divide-[#222D2A]/6 dark:divide-[#EDEAE2]/6">
                   {(simState?.adapters ?? []).map((ad) => (
                     <tr key={ad.id}>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-[#222D2A] dark:text-[#EDEAE2] flex items-center gap-2">
-                          <span>{ad.name}</span>
-                          <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#F8F5ED] dark:bg-[#202A27] text-[#9B6418] dark:text-[#E3BA78]">
-                            SIMULATED
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-[#6F7D79] mt-0.5">{ad.note}</div>
+                      <td className="px-4 py-2.5">
+                        <div className="font-medium text-[#222D2A] dark:text-[#EDEAE2]">{adapterTexts[ad.id]?.name || ad.name}</div>
+                        <div className="text-[11px] text-[#6F7D79]">{adapterTexts[ad.id]?.note || ad.note}</div>
                       </td>
-                      <td className="px-4 py-3 font-mono text-[11px] text-[#6F7D79] uppercase">{ad.category}</td>
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-2.5">
                         <select
                           value={ad.activeScenario}
                           onChange={(e) => void handleScenarioChange(ad.id, e.target.value)}
-                          className="px-2 py-1 text-xs font-mono rounded border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-[#FFFFFF] dark:bg-[#111715]"
+                          className="px-2 py-1 text-xs rounded border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-[#FFFFFF] dark:bg-[#111715]"
                         >
                           {ad.supportedScenarios.map((sc) => (
-                            <option key={sc} value={sc}>{sc}</option>
+                            <option key={sc} value={sc}>{scenarioLabels[sc] || sc}</option>
                           ))}
                         </select>
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="px-4 py-2.5 text-right">
                         <button
                           onClick={() => void handleRunSimulation(ad.id, ad.activeScenario)}
                           disabled={runningId === ad.id}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] text-[11px] font-semibold cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] text-[11px] font-semibold cursor-pointer disabled:opacity-50"
                         >
                           <Play className="w-3 h-3" />
-                          {runningId === ad.id ? 'Running…' : 'Run'}
+                          {runningId === ad.id ? s.runningBtn : s.runBtn}
                         </button>
                       </td>
                     </tr>
@@ -348,24 +399,17 @@ export const SimulationConfigPanel: React.FC = () => {
           </div>
 
           <div className="bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl overflow-hidden">
-            <div className="px-5 py-3 border-b border-[#222D2A]/10 dark:border-[#EDEAE2]/10 text-xs font-semibold">
-              Recent Simulation Log ({simState?.recentLogs.length ?? 0})
+            <div className="px-4 py-2.5 border-b border-[#222D2A]/10 dark:border-[#EDEAE2]/10 text-xs font-semibold">
+              {s.recentLogs} ({simState?.recentLogs.length ?? 0})
             </div>
             {(simState?.recentLogs ?? []).length === 0 ? (
-              <div className="px-5 py-6 text-xs text-[#6F7D79] text-center">
-                No simulations run yet. Pick any adapter and click Run.
-              </div>
+              <div className="px-4 py-5 text-xs text-[#6F7D79] text-center">{s.noLogs}</div>
             ) : (
-              <div className="divide-y divide-[#222D2A]/6 dark:divide-[#EDEAE2]/6 max-h-64 overflow-y-auto">
+              <div className="divide-y divide-[#222D2A]/6 dark:divide-[#EDEAE2]/6 max-h-56 overflow-y-auto">
                 {(simState?.recentLogs ?? []).map((log) => (
-                  <div key={log.id} className="px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="min-w-0">
-                      <span className="font-mono text-[#6F7D79] mr-2">{log.scenario}</span>
-                      <span className="text-[#222D2A] dark:text-[#EDEAE2]">{log.message}</span>
-                    </div>
-                    <span className="font-mono text-[11px] text-[#6F7D79] shrink-0">
-                      {log.latencyMs}ms · {formatDate(log.timestamp, locale)}
-                    </span>
+                  <div key={log.id} className="px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-mono text-[11px] text-[#222D2A] dark:text-[#EDEAE2]">{log.message}</span>
+                    <span className="font-mono text-[10px] text-[#6F7D79]">{log.latencyMs}ms · {formatDate(log.timestamp, locale)}</span>
                   </div>
                 ))}
               </div>
@@ -374,203 +418,224 @@ export const SimulationConfigPanel: React.FC = () => {
         </div>
       )}
 
-      {subTab === 'config' && (
-        <div className="space-y-5">
-          {/* Live Downstream Policy Editors */}
-          <div className="grid lg:grid-cols-2 gap-5">
-            <div className="p-5 bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold">Cancellation Policy (Live Refund Math)</h3>
-                <button
-                  onClick={() => void handleResetConfig()}
-                  className="inline-flex items-center gap-1 text-[11px] text-[#6F7D79] hover:text-[#164B43] cursor-pointer"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  Reset
-                </button>
-              </div>
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <label className="space-y-1">
-                  <span className="text-[#6F7D79]">Full Refund Cutoff (hrs)</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={168}
-                    value={cancelDraft.fullRefundHours}
-                    onChange={(e) => setCancelDraft((d) => ({ ...d, fullRefundHours: Number(e.target.value) || 1 }))}
-                    className="w-full px-2.5 py-1.5 rounded border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-transparent font-mono"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-[#6F7D79]">Partial Refund Cutoff (hrs)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={168}
-                    value={cancelDraft.partialRefundHours}
-                    onChange={(e) => setCancelDraft((d) => ({ ...d, partialRefundHours: Number(e.target.value) || 0 }))}
-                    className="w-full px-2.5 py-1.5 rounded border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-transparent font-mono"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-[#6F7D79]">Partial Refund (%)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={cancelDraft.partialRefundPercent}
-                    onChange={(e) => setCancelDraft((d) => ({ ...d, partialRefundPercent: Number(e.target.value) || 0 }))}
-                    className="w-full px-2.5 py-1.5 rounded border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-transparent font-mono"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-[#6F7D79]">No-Show Refund (%)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={cancelDraft.noShowRefundPercent}
-                    onChange={(e) => setCancelDraft((d) => ({ ...d, noShowRefundPercent: Number(e.target.value) || 0 }))}
-                    className="w-full px-2.5 py-1.5 rounded border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-transparent font-mono"
-                  />
-                </label>
-              </div>
-              <button
-                onClick={() => void handleSaveCancellationPolicy()}
-                disabled={savingPolicy}
-                className="w-full py-2 rounded-lg bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] text-xs font-semibold cursor-pointer disabled:opacity-50"
-              >
-                Save Cancellation Policy
-              </button>
-
-              {/* Live Preview */}
-              <div className="p-3.5 rounded-lg bg-[#F8F5ED] dark:bg-[#202A27] space-y-2 text-xs">
-                <div className="font-semibold text-[#164B43] dark:text-[#8EAEA0]">Live Refund Preview Calculator</div>
-                <div className="grid grid-cols-2 gap-2">
-                  <label className="space-y-0.5">
-                    <span className="text-[11px] text-[#6F7D79]">Paid (VND)</span>
-                    <input
-                      type="number"
-                      value={previewAmount}
-                      onChange={(e) => setPreviewAmount(Number(e.target.value) || 0)}
-                      className="w-full px-2 py-1 rounded border border-[#222D2A]/15 bg-[#FFFFFF] dark:bg-[#111715] font-mono text-xs"
-                    />
-                  </label>
-                  <label className="space-y-0.5">
-                    <span className="text-[11px] text-[#6F7D79]">Hours Before Slot</span>
-                    <input
-                      type="number"
-                      value={previewHours}
-                      onChange={(e) => setPreviewHours(Number(e.target.value) || 0)}
-                      className="w-full px-2 py-1 rounded border border-[#222D2A]/15 bg-[#FFFFFF] dark:bg-[#111715] font-mono text-xs"
-                    />
-                  </label>
+      {subTab === 'outbox' && (
+        <div className="bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl overflow-hidden">
+          <div className="px-4 py-2.5 border-b border-[#222D2A]/10 dark:border-[#EDEAE2]/10 text-xs font-semibold">
+            {s.outboxTab} ({simState?.outboxCount ?? 0})
+          </div>
+          {(simState?.outbox ?? []).length === 0 ? (
+            <div className="px-4 py-8 text-xs text-[#6F7D79] text-center">{s.emptyOutbox}</div>
+          ) : (
+            <div className="divide-y divide-[#222D2A]/6 dark:divide-[#EDEAE2]/6">
+              {(simState?.outbox ?? []).map((item) => (
+                <div key={item.id} className="px-4 py-3 space-y-1 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-[#222D2A] dark:text-[#EDEAE2]">[{item.channel.toUpperCase()}] {item.subject}</span>
+                    <span className="font-mono text-[10px] text-[#164B43] dark:text-[#8EAEA0]">{item.status}</span>
+                  </div>
+                  <div className="text-[11px] text-[#53615D] dark:text-[#B5C1BC]">{item.body}</div>
+                  <div className="font-mono text-[10px] text-[#6F7D79]">{item.recipient} · {formatDate(item.createdAt, locale)}</div>
                 </div>
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <button
-                    onClick={() => void loadPreview(previewAmount, previewHours)}
-                    className="px-2.5 py-1 rounded border border-[#164B43]/30 text-[#164B43] dark:text-[#8EAEA0] font-medium cursor-pointer"
-                  >
-                    Recalculate
-                  </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {subTab === 'domains' && (
+        <div className="space-y-4">
+          {/* Scope, Branch Override & Draft/Publish Controls */}
+          <div className="p-4 bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-mono text-[#6F7D79]">{s.scopeLabel}: v{configState?.activeVersion ?? 1}</span>
+              <select
+                value={selectedBranchId}
+                onChange={(e) => setSelectedBranchId(e.target.value)}
+                className="px-2 py-1 rounded border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-[#FFFFFF] dark:bg-[#111715]"
+              >
+                <option value="">{s.orgDefaultOption}</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>{b.name}</option>
+                ))}
+              </select>
+              <input
+                type="date"
+                value={effectiveDate}
+                onChange={(e) => setEffectiveDate(e.target.value)}
+                aria-label={s.effectiveDateLabel}
+                className="px-2 py-1 rounded border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-transparent font-mono"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {configState?.hasUnpublishedChanges && (
+                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#F8F5ED] dark:bg-[#202A27] text-[#9B6418]">{s.draftBadge}</span>
+              )}
+              <button
+                onClick={() => void handlePublishDraft()}
+                disabled={saving}
+                className="px-3 py-1.5 rounded-lg bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {s.publishBtn}
+              </button>
+              <button
+                onClick={() => void handleResetConfig()}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+                {s.resetAllBtn}
+              </button>
+            </div>
+          </div>
+
+          <div className="text-[11px] text-[#9B6418] dark:text-[#E3BA78] px-1">{s.taxDisclaimer}</div>
+
+          {/* Core Policy Editors + Live Refund Preview */}
+          <div className="grid lg:grid-cols-2 gap-4">
+            <div className="p-4 bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl space-y-3 text-xs">
+              <div className="font-semibold">{domainLabels.cancellation_policies}</div>
+              <div className="grid grid-cols-2 gap-2.5">
+                {(['fullRefundHours', 'partialRefundHours', 'partialRefundPercent', 'noShowRefundPercent'] as const).map((k) => (
+                  <label key={k} className="space-y-0.5">
+                    <span className="text-[11px] text-[#6F7D79]">{k}</span>
+                    <input
+                      type="number"
+                      value={cancelDraft[k]}
+                      onChange={(e) => setCancelDraft((d) => ({ ...d, [k]: Number(e.target.value) || 0 }))}
+                      className="w-full px-2 py-1 rounded border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-transparent font-mono"
+                    />
+                  </label>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <button onClick={() => void handleSavePolicy('cancellationPolicy', 'draft')} disabled={saving} className="flex-1 py-1.5 rounded-lg border border-[#164B43]/30 text-[#164B43] dark:text-[#8EAEA0] font-medium cursor-pointer">{s.saveDraftBtn}</button>
+                <button onClick={() => void handleSavePolicy('cancellationPolicy', 'publish')} disabled={saving} className="flex-1 py-1.5 rounded-lg bg-[#164B43] text-[#F8F5ED] font-semibold cursor-pointer">{s.publishBtn}</button>
+              </div>
+              <div className="p-3 rounded-lg bg-[#F8F5ED] dark:bg-[#202A27] space-y-2">
+                <div className="font-semibold text-[#164B43] dark:text-[#8EAEA0]">{s.refundPreviewTitle}</div>
+                <div className="grid grid-cols-2 gap-2">
+                  <input type="number" value={previewAmount} onChange={(e) => setPreviewAmount(Number(e.target.value) || 0)} className="px-2 py-1 rounded border border-[#222D2A]/15 bg-[#FFFFFF] dark:bg-[#111715] font-mono" aria-label={s.paidVndLabel} />
+                  <input type="number" value={previewHours} onChange={(e) => setPreviewHours(Number(e.target.value) || 0)} className="px-2 py-1 rounded border border-[#222D2A]/15 bg-[#FFFFFF] dark:bg-[#111715] font-mono" aria-label={s.hoursBeforeLabel} />
+                </div>
+                <div className="flex items-center justify-between">
+                  <button onClick={() => void loadPreview(previewAmount, previewHours, selectedBranchId)} className="px-2 py-1 rounded border border-[#164B43]/30 text-[#164B43] dark:text-[#8EAEA0] cursor-pointer">{s.recalculateBtn}</button>
                   {previewResult && (
-                    <span className="font-mono font-semibold text-[#222D2A] dark:text-[#EDEAE2]">
-                      {formatVnd(previewResult.refund.refundVnd, locale)} ({previewResult.refund.refundPercent}%)
-                    </span>
+                    <span className="font-mono font-semibold">{formatVnd(previewResult.refund.refundVnd, locale)} ({previewResult.refund.refundPercent}%)</span>
                   )}
                 </div>
               </div>
             </div>
 
-            <div className="p-5 bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl space-y-4">
-              <h3 className="text-sm font-semibold">Booking Policy (Booking 5.0 Defaults)</h3>
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <label className="space-y-1">
-                  <span className="text-[#6F7D79]">Default Prep (min)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={60}
-                    value={bookingDraft.defaultPrepMinutes}
-                    onChange={(e) => setBookingDraft((d) => ({ ...d, defaultPrepMinutes: Number(e.target.value) || 0 }))}
-                    className="w-full px-2.5 py-1.5 rounded border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-transparent font-mono"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-[#6F7D79]">Default Buffer (min)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={60}
-                    value={bookingDraft.defaultBufferMinutes}
-                    onChange={(e) => setBookingDraft((d) => ({ ...d, defaultBufferMinutes: Number(e.target.value) || 0 }))}
-                    className="w-full px-2.5 py-1.5 rounded border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-transparent font-mono"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-[#6F7D79]">Max Guests / Booking</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={20}
-                    value={bookingDraft.maxGuestsPerBooking}
-                    onChange={(e) => setBookingDraft((d) => ({ ...d, maxGuestsPerBooking: Number(e.target.value) || 1 }))}
-                    className="w-full px-2.5 py-1.5 rounded border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-transparent font-mono"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-[#6F7D79]">Max Recurring Weeks</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={12}
-                    value={bookingDraft.maxRecurringWeeks}
-                    onChange={(e) => setBookingDraft((d) => ({ ...d, maxRecurringWeeks: Number(e.target.value) || 1 }))}
-                    className="w-full px-2.5 py-1.5 rounded border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-transparent font-mono"
-                  />
-                </label>
+            <div className="p-4 bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl space-y-3 text-xs">
+              <div className="font-semibold">{domainLabels.booking_policies}</div>
+              <div className="grid grid-cols-2 gap-2.5">
+                {(['defaultPrepMinutes', 'defaultBufferMinutes', 'maxGuestsPerBooking', 'maxRecurringWeeks'] as const).map((k) => (
+                  <label key={k} className="space-y-0.5">
+                    <span className="text-[11px] text-[#6F7D79]">{k}</span>
+                    <input
+                      type="number"
+                      value={bookingDraft[k]}
+                      onChange={(e) => setBookingDraft((d) => ({ ...d, [k]: Number(e.target.value) || 0 }))}
+                      className="w-full px-2 py-1 rounded border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-transparent font-mono"
+                    />
+                  </label>
+                ))}
               </div>
-              <label className="flex items-center gap-2 text-xs text-[#53615D] dark:text-[#B5C1BC] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={bookingDraft.allowWaitlist}
-                  onChange={(e) => setBookingDraft((d) => ({ ...d, allowWaitlist: e.target.checked }))}
-                />
-                Allow automatic waitlist fallback when slots or capacity are full
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" checked={bookingDraft.allowWaitlist} onChange={(e) => setBookingDraft((d) => ({ ...d, allowWaitlist: e.target.checked }))} />
+                <span>allowWaitlist</span>
               </label>
-              <button
-                onClick={() => void handleSaveBookingPolicy()}
-                disabled={savingPolicy}
-                className="w-full py-2 rounded-lg bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] text-xs font-semibold cursor-pointer disabled:opacity-50"
-              >
-                Save Booking Policy
-              </button>
-              <div className="p-3.5 rounded-lg bg-[#F8F5ED] dark:bg-[#202A27] text-[11px] font-mono text-[#53615D] dark:text-[#B5C1BC] space-y-1">
-                <div>Scope: {configState?.scopeKey ?? 'default'}</div>
-                <div>VAT Rate: {configState?.values.taxPolicy.vatPercent ?? 8}% · Platform Fee: {configState?.values.commissionPolicy.defaultPlatformPercent ?? 8}%</div>
-                <div>Loyalty Ratio: 1 VP / {formatVnd(configState?.values.loyaltyPolicy.vndPerPoint ?? 10000, locale)}</div>
+              <div className="flex gap-2">
+                <button onClick={() => void handleSavePolicy('bookingPolicy', 'draft')} disabled={saving} className="flex-1 py-1.5 rounded-lg border border-[#164B43]/30 text-[#164B43] dark:text-[#8EAEA0] font-medium cursor-pointer">{s.saveDraftBtn}</button>
+                <button onClick={() => void handleSavePolicy('bookingPolicy', 'publish')} disabled={saving} className="flex-1 py-1.5 rounded-lg bg-[#164B43] text-[#F8F5ED] font-semibold cursor-pointer">{s.publishBtn}</button>
               </div>
             </div>
           </div>
 
-          {/* 35 Domains Registry */}
-          <div className="p-5 bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold">All 35 Configuration Domains</h3>
-              <span className="font-mono text-[11px] text-[#6F7D79]">{configState?.domainCount ?? 35} domains</span>
+          {/* All 35 Editable Configuration Domains */}
+          <div className="p-4 bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl space-y-2.5">
+            <div className="flex items-center justify-between text-xs font-semibold">
+              <span>{s.domainsTab}</span>
+              <span className="font-mono text-[#6F7D79]">{configState?.domainCount ?? 35} {s.domainCountLabel}</span>
             </div>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2.5 text-xs">
-              {(configState?.domains ?? []).map((dom) => (
-                <div key={dom.key} className="py-2 border-b border-[#222D2A]/8 dark:border-[#EDEAE2]/8">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-[#222D2A] dark:text-[#EDEAE2]">{dom.label}</span>
-                    <span className="font-mono text-[10px] uppercase text-[#6F7D79]">{dom.group}</span>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+              {(configState?.domains ?? []).map((dom) => {
+                const isOpen = expandedDomain === dom.key;
+                const draft = domainDrafts[dom.key] || dom.defaultSettings;
+                return (
+                  <div key={dom.key} className={`p-3 rounded-lg border ${isOpen ? 'border-[#164B43] dark:border-[#8EAEA0]' : 'border-[#222D2A]/10 dark:border-[#EDEAE2]/10'}`}>
+                    <button
+                      onClick={() => setExpandedDomain(isOpen ? null : dom.key)}
+                      className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+                    >
+                      <span className="font-medium text-[#222D2A] dark:text-[#EDEAE2]">{domainLabels[dom.key] || dom.label}</span>
+                      <span className="font-mono text-[10px] text-[#6F7D79]">{s.groups[dom.group] || dom.group}</span>
+                    </button>
+                    {isOpen && (
+                      <div className="mt-2.5 pt-2.5 border-t border-[#222D2A]/10 dark:border-[#EDEAE2]/10 space-y-2">
+                        {Object.entries(draft).map(([fk, fv]) => (
+                          <label key={fk} className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className="text-[#6F7D79] truncate">{fk}</span>
+                            {typeof fv === 'boolean' ? (
+                              <input
+                                type="checkbox"
+                                checked={fv}
+                                onChange={(e) => setDomainDrafts((prev) => ({ ...prev, [dom.key]: { ...draft, [fk]: e.target.checked } }))}
+                              />
+                            ) : (
+                              <input
+                                type={typeof fv === 'number' ? 'number' : 'text'}
+                                value={fv}
+                                onChange={(e) => setDomainDrafts((prev) => ({
+                                  ...prev,
+                                  [dom.key]: { ...draft, [fk]: typeof fv === 'number' ? Number(e.target.value) : e.target.value },
+                                }))}
+                                className="w-28 px-1.5 py-0.5 rounded border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 bg-transparent font-mono text-right"
+                              />
+                            )}
+                          </label>
+                        ))}
+                        <button
+                          onClick={() => void handleSaveDomain(dom.key)}
+                          disabled={saving}
+                          className="w-full py-1 rounded bg-[#164B43] text-[#F8F5ED] text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          {s.publishBtn}
+                        </button>
+                      </div>
+                    )}
                   </div>
-                  <p className="text-[11px] text-[#6F7D79] mt-0.5 leading-snug">{dom.description}</p>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {subTab === 'revisions' && (
+        <div className="bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl overflow-hidden">
+          <div className="px-4 py-2.5 border-b border-[#222D2A]/10 dark:border-[#EDEAE2]/10 text-xs font-semibold">
+            {s.revisionsTab} ({configState?.revisions.length ?? 0})
+          </div>
+          {(configState?.revisions ?? []).length === 0 ? (
+            <div className="px-4 py-8 text-xs text-[#6F7D79] text-center">{s.noRevisions}</div>
+          ) : (
+            <div className="divide-y divide-[#222D2A]/6 dark:divide-[#EDEAE2]/6">
+              {(configState?.revisions ?? []).map((rev) => (
+                <div key={rev.revisionId} className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div>
+                    <div className="font-semibold">v{rev.version} · {rev.note}</div>
+                    <div className="font-mono text-[10px] text-[#6F7D79]">{s.effectiveDateLabel}: {rev.effectiveDate} · {formatDate(rev.publishedAt, locale)}</div>
+                  </div>
+                  <button
+                    onClick={() => void handleRestoreRevision(rev.revisionId)}
+                    className="px-3 py-1 rounded border border-[#164B43]/30 text-[#164B43] dark:text-[#8EAEA0] text-[11px] font-medium cursor-pointer"
+                  >
+                    {s.restoreBtn}
+                  </button>
                 </div>
               ))}
             </div>
-          </div>
+          )}
         </div>
       )}
     </div>

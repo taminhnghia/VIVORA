@@ -33,6 +33,8 @@ import {
 } from './server/featureControl.ts';
 import {
   assertSimulationAllowed,
+  clearSimulationScope,
+  getSimulationOutbox,
   getSimulationState,
   runAdapterSimulation,
   setAdapterScenario,
@@ -40,12 +42,24 @@ import {
   type SimulationScenario,
 } from './server/simulationAdapters.ts';
 import {
+  clearConfigScope,
   CONFIG_DOMAINS_35,
+  getFullConfigState,
   getRuntimeConfig,
+  publishDraftConfig,
   resetRuntimeConfig,
+  restoreConfigRevision,
+  updateDomainConfig,
   updateRuntimeConfig,
   type RuntimeConfigValues,
 } from './server/configCenter.ts';
+import {
+  ALL_SCENARIO_IDS,
+  clearWorkflowRuns,
+  executeWorkflowScenario,
+  getWorkflowRuns,
+  type WorkflowScenarioId,
+} from './server/workflowEngine.ts';
 import { searchCatalog } from './server/searchEngine.ts';
 import {
   createSupabaseRepository,
@@ -113,8 +127,21 @@ const officialAccounts = new Map<string, StoredAccount>();
 // Official mode starts strictly with zero synthetic transactions.
 const sharedDataset: AppDataset = createBaselineDatasetForMode(APP_MODE);
 const demoDatasets = new Map<string, AppDataset>();
-let activeSyntheticDataset: ExtendedTestDataset | null = null;
-const syntheticGenerationLogs: SyntheticGenerationLog[] = [];
+interface ScopedSyntheticState {
+  activeDataset: ExtendedTestDataset | null;
+  logs: SyntheticGenerationLog[];
+}
+const syntheticByScope = new Map<string, ScopedSyntheticState>();
+
+function getSyntheticScope(session?: SessionRecord): ScopedSyntheticState {
+  const key = session?.demoWorkspaceId || 'default';
+  let st = syntheticByScope.get(key);
+  if (!st) {
+    st = { activeDataset: null, logs: [] };
+    syntheticByScope.set(key, st);
+  }
+  return st;
+}
 
 function getDatasetForSession(session?: SessionRecord): AppDataset {
   if (session?.demoWorkspaceId) {
@@ -506,14 +533,28 @@ app.get('/api/admin/features', requireAuth, requireAdmin, (_req, res) => {
   });
 });
 
-// --- V7.1 Simulation Adapter Framework (STRICTLY BLOCKED IN OFFICIAL) ---
+// --- V7.2 Scoped Simulation Adapter Framework (STRICTLY BLOCKED IN OFFICIAL) ---
 const SimulationScenarioSchema = z.object({
   scenario: z.enum(['SUCCESS', 'PENDING', 'FAILED', 'TIMEOUT', 'CANCELLED', 'RETRY', 'EXPIRED']),
 });
 
-app.get('/api/admin/simulations', requireAuth, requireAdmin, (_req, res) => {
+app.get('/api/admin/simulations', requireAuth, requireAdmin, (req, res) => {
   try {
-    res.json(getSimulationState(APP_MODE));
+    const { session } = req as Request & { session: SessionRecord };
+    res.json(getSimulationState(APP_MODE, session.demoWorkspaceId || 'default'));
+  } catch (err) {
+    res.status(403).json({ error: err instanceof Error ? err.message : 'SIMULATION_DISABLED_IN_OFFICIAL', appMode: APP_MODE });
+  }
+});
+
+app.get('/api/admin/simulations/outbox', requireAuth, requireAdmin, (req, res) => {
+  try {
+    const { session } = req as Request & { session: SessionRecord };
+    res.json({
+      scopeKey: session.demoWorkspaceId || 'default',
+      simulatedOnly: true,
+      outbox: getSimulationOutbox(APP_MODE, session.demoWorkspaceId || 'default'),
+    });
   } catch (err) {
     res.status(403).json({ error: err instanceof Error ? err.message : 'SIMULATION_DISABLED_IN_OFFICIAL', appMode: APP_MODE });
   }
@@ -532,10 +573,12 @@ app.patch('/api/admin/simulations/:adapterId/scenario', requireAuth, requireAdmi
     return;
   }
   try {
+    const { session } = req as Request & { session: SessionRecord };
     const adapter = setAdapterScenario(
       APP_MODE,
       req.params.adapterId as SimulationAdapterId,
-      parsed.data.scenario as SimulationScenario
+      parsed.data.scenario as SimulationScenario,
+      session.demoWorkspaceId || 'default'
     );
     res.json({ ok: true, adapter, simulated: true });
   } catch (err) {
@@ -552,6 +595,7 @@ app.post('/api/admin/simulations/:adapterId/run', requireAuth, requireAdmin, (re
     return;
   }
   const { user, session } = req as Request & { session: SessionRecord; user: UserProfile };
+  const scopeKey = session.demoWorkspaceId || 'default';
   const scenarioOpt = req.body?.scenario
     ? SimulationScenarioSchema.safeParse({ scenario: req.body.scenario })
     : null;
@@ -560,13 +604,20 @@ app.post('/api/admin/simulations/:adapterId/run', requireAuth, requireAdmin, (re
     return;
   }
   try {
+    const ds = getDatasetForSession(session);
     const log = runAdapterSimulation({
       appMode: APP_MODE,
       adapterId: req.params.adapterId as SimulationAdapterId,
       scenario: scenarioOpt?.data?.scenario as SimulationScenario | undefined,
       actorId: user.id,
+      scopeKey,
+      dataset: ds,
+      linkedRecordId: typeof req.body?.linkedRecordId === 'string' ? req.body.linkedRecordId.slice(0, 80) : undefined,
+      recipient: typeof req.body?.recipient === 'string' ? req.body.recipient.slice(0, 120) : undefined,
+      subject: typeof req.body?.subject === 'string' ? req.body.subject.slice(0, 160) : undefined,
+      body: typeof req.body?.body === 'string' ? req.body.body.slice(0, 400) : undefined,
+      idempotencyKey: typeof req.body?.idempotencyKey === 'string' ? req.body.idempotencyKey.slice(0, 120) : undefined,
     });
-    const ds = getDatasetForSession(session);
     ds.auditLogs.unshift({
       id: `aud_${crypto.randomUUID().slice(0, 8)}`,
       actorId: user.id,
@@ -575,17 +626,17 @@ app.post('/api/admin/simulations/:adapterId/run', requireAuth, requireAdmin, (re
       resourceType: 'simulation_adapter',
       resourceId: log.adapterId,
       organizationId: null,
-      detail: `[SIMULATED] ${log.adapterId} → ${log.scenario} (externalCallMade=false)`,
+      detail: log.message,
       timestamp: log.timestamp,
     });
-    res.json({ ok: true, log });
+    res.json({ ok: true, log, outboxCount: getSimulationOutbox(APP_MODE, scopeKey).length });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'SIMULATION_ERROR';
     res.status(msg === 'ADAPTER_NOT_FOUND' ? 404 : 400).json({ error: msg });
   }
 });
 
-// --- V7.1 Configuration Center (35 Domains + Live Scoped Runtime Policy) ---
+// --- V7.2 Configuration Center (35 Domains + Draft/Publish/Restore + Branch Overrides) ---
 const VALID_CONFIG_SECTIONS = new Set<keyof RuntimeConfigValues>([
   'cancellationPolicy',
   'bookingPolicy',
@@ -599,10 +650,108 @@ app.get('/api/admin/config-center', requireAuth, requireAdmin, (req, res) => {
   const scopeKey = session.demoWorkspaceId || 'default';
   res.json({
     appMode: APP_MODE,
+    ...getFullConfigState(scopeKey),
+  });
+});
+
+app.patch('/api/admin/config-center/domain/:domainKey', requireAuth, requireAdmin, (req, res) => {
+  const { session, user } = req as Request & { session: SessionRecord; user: UserProfile };
+  const scopeKey = session.demoWorkspaceId || 'default';
+  const domainKey = String(req.params.domainKey || '');
+  const patch = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+  try {
+    const updated = updateDomainConfig(scopeKey, domainKey, patch);
+    const ds = getDatasetForSession(session);
+    ds.auditLogs.unshift({
+      id: `aud_${crypto.randomUUID().slice(0, 8)}`,
+      actorId: user.id,
+      actorName: user.fullName,
+      action: 'CONFIG_DOMAIN_UPDATED',
+      resourceType: 'config_domain',
+      resourceId: domainKey,
+      organizationId: null,
+      detail: `Updated config domain ${domainKey} in scope ${scopeKey}.`,
+      timestamp: new Date().toISOString(),
+    });
+    res.json({ ok: true, domainKey, settings: updated, ...getFullConfigState(scopeKey) });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'CONFIG_UPDATE_ERROR';
+    res.status(msg === 'DOMAIN_NOT_FOUND' ? 404 : 400).json({ error: msg });
+  }
+});
+
+app.post('/api/admin/config-center/publish', requireAuth, requireAdmin, (req, res) => {
+  const { session, user } = req as Request & { session: SessionRecord; user: UserProfile };
+  const scopeKey = session.demoWorkspaceId || 'default';
+  const effectiveDate = typeof req.body?.effectiveDate === 'string' ? req.body.effectiveDate.slice(0, 20) : undefined;
+  const note = typeof req.body?.note === 'string' ? req.body.note.slice(0, 200) : undefined;
+  const revision = publishDraftConfig({ scopeKey, actorId: user.id, effectiveDate, note });
+  const ds = getDatasetForSession(session);
+  ds.auditLogs.unshift({
+    id: `aud_${crypto.randomUUID().slice(0, 8)}`,
+    actorId: user.id,
+    actorName: user.fullName,
+    action: 'CONFIG_REVISION_PUBLISHED',
+    resourceType: 'config_revision',
+    resourceId: revision.revisionId,
+    organizationId: null,
+    detail: `Published config v${revision.version} (${revision.effectiveDate}).`,
+    timestamp: revision.publishedAt,
+  });
+  res.json({ ok: true, revision, ...getFullConfigState(scopeKey) });
+});
+
+app.post('/api/admin/config-center/restore/:revisionId', requireAuth, requireAdmin, (req, res) => {
+  const { session, user } = req as Request & { session: SessionRecord; user: UserProfile };
+  const scopeKey = session.demoWorkspaceId || 'default';
+  try {
+    const restored = restoreConfigRevision(scopeKey, String(req.params.revisionId || ''));
+    const ds = getDatasetForSession(session);
+    ds.auditLogs.unshift({
+      id: `aud_${crypto.randomUUID().slice(0, 8)}`,
+      actorId: user.id,
+      actorName: user.fullName,
+      action: 'CONFIG_REVISION_RESTORED',
+      resourceType: 'config_revision',
+      resourceId: restored.revisionId,
+      organizationId: null,
+      detail: `Restored config revision v${restored.version}.`,
+      timestamp: new Date().toISOString(),
+    });
+    res.json({ ok: true, restored, ...getFullConfigState(scopeKey) });
+  } catch (err) {
+    res.status(404).json({ error: err instanceof Error ? err.message : 'REVISION_NOT_FOUND' });
+  }
+});
+
+app.post('/api/admin/config-center/preview', requireAuth, requireAdmin, (req, res) => {
+  const { session } = req as Request & { session: SessionRecord };
+  const scopeKey = session.demoWorkspaceId || 'default';
+  const branchId = typeof req.body?.branchId === 'string' ? req.body.branchId : null;
+  const paidAmountVnd = Math.max(0, Math.round(Number(req.body?.paidAmountVnd ?? 1_000_000)));
+  const hoursBeforeAppointment = Math.max(0, Number(req.body?.hoursBeforeAppointment ?? 12));
+  const current = getRuntimeConfig(scopeKey, branchId);
+  const fullState = getFullConfigState(scopeKey);
+  const draft = fullState.draft;
+  res.json({
     scopeKey,
-    domainCount: CONFIG_DOMAINS_35.length,
-    domains: CONFIG_DOMAINS_35,
-    values: getRuntimeConfig(scopeKey),
+    branchId,
+    publishedRefund: calculateRefundPolicyVnd({
+      paidAmountVnd,
+      hoursBeforeAppointment,
+      fullRefundHours: current.cancellationPolicy.fullRefundHours,
+      partialRefundHours: current.cancellationPolicy.partialRefundHours,
+      partialRefundPercent: current.cancellationPolicy.partialRefundPercent,
+      noShowRefundPercent: current.cancellationPolicy.noShowRefundPercent,
+    }),
+    draftRefund: calculateRefundPolicyVnd({
+      paidAmountVnd,
+      hoursBeforeAppointment,
+      fullRefundHours: draft.cancellationPolicy.fullRefundHours,
+      partialRefundHours: draft.cancellationPolicy.partialRefundHours,
+      partialRefundPercent: draft.cancellationPolicy.partialRefundPercent,
+      noShowRefundPercent: draft.cancellationPolicy.noShowRefundPercent,
+    }),
   });
 });
 
@@ -613,34 +762,41 @@ app.patch('/api/admin/config-center/:section', requireAuth, requireAdmin, (req, 
     return;
   }
   const patch = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+  const mode = patch.mode === 'draft' ? 'draft' : 'publish';
+  const branchId = typeof patch.branchId === 'string' && patch.branchId.trim() ? patch.branchId.trim() : null;
   const { session, user } = req as Request & { session: SessionRecord; user: UserProfile };
   const scopeKey = session.demoWorkspaceId || 'default';
-  const values = updateRuntimeConfig(scopeKey, section, patch);
-  const ds = getDatasetForSession(session);
-  ds.auditLogs.unshift({
-    id: `aud_${crypto.randomUUID().slice(0, 8)}`,
-    actorId: user.id,
-    actorName: user.fullName,
-    action: 'CONFIG_POLICY_UPDATED',
-    resourceType: 'config_center',
-    resourceId: section,
-    organizationId: null,
-    detail: `Updated ${section} in scope ${scopeKey}.`,
-    timestamp: new Date().toISOString(),
-  });
-  res.json({ ok: true, scopeKey, section, values });
+  try {
+    updateRuntimeConfig(scopeKey, section, patch, { mode, branchId, actorId: user.id });
+    const ds = getDatasetForSession(session);
+    ds.auditLogs.unshift({
+      id: `aud_${crypto.randomUUID().slice(0, 8)}`,
+      actorId: user.id,
+      actorName: user.fullName,
+      action: mode === 'draft' ? 'CONFIG_DRAFT_SAVED' : 'CONFIG_POLICY_UPDATED',
+      resourceType: 'config_center',
+      resourceId: section,
+      organizationId: null,
+      detail: `Updated ${section} (${mode}${branchId ? `, branch=${branchId}` : ''}) in scope ${scopeKey}.`,
+      timestamp: new Date().toISOString(),
+    });
+    res.json({ ok: true, section, mode, branchId, ...getFullConfigState(scopeKey) });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'CONFIG_VALIDATION_ERROR' });
+  }
 });
 
 app.post('/api/admin/config-center/reset', requireAuth, requireAdmin, (req, res) => {
   const { session } = req as Request & { session: SessionRecord };
   const scopeKey = session.demoWorkspaceId || 'default';
-  const values = resetRuntimeConfig(scopeKey);
-  res.json({ ok: true, scopeKey, values });
+  resetRuntimeConfig(scopeKey);
+  res.json({ ok: true, ...getFullConfigState(scopeKey) });
 });
 
 const PolicyPreviewSchema = z.object({
   paidAmountVnd: z.number().int().min(0).max(500_000_000),
   hoursBeforeAppointment: z.number().min(0).max(720),
+  branchId: z.string().max(64).optional(),
 });
 
 app.post('/api/config/policy-preview', (req, res) => {
@@ -651,7 +807,7 @@ app.post('/api/config/policy-preview', (req, res) => {
   }
   const session = readSession(req);
   const scopeKey = session?.demoWorkspaceId || 'default';
-  const runtimeCfg = getRuntimeConfig(scopeKey);
+  const runtimeCfg = getRuntimeConfig(scopeKey, parsed.data.branchId);
   const refund = calculateRefundPolicyVnd({
     paidAmountVnd: parsed.data.paidAmountVnd,
     hoursBeforeAppointment: parsed.data.hoursBeforeAppointment,
@@ -662,60 +818,65 @@ app.post('/api/config/policy-preview', (req, res) => {
   });
   res.json({
     scopeKey,
+    branchId: parsed.data.branchId ?? null,
     cancellationPolicy: runtimeCfg.cancellationPolicy,
     bookingPolicy: runtimeCfg.bookingPolicy,
     refund,
   });
 });
 
-// --- V7.1 Guided Experience Scenarios (A–H) Safe Simulator ---
-const GUIDED_SCENARIOS: Record<string, { title: string; steps: string[]; roleKey: string }> = {
-  A: { title: 'Consumer Discovery to Loyalty Earn', roleKey: 'consumer', steps: ['Search & filter verified service', 'Evaluate Booking 5.0 slot & prep buffer', 'Complete sandbox VietQR checkout', 'Append-only VP loyalty credit'] },
-  B: { title: 'Family Caregiver Delegated Booking', roleKey: 'family_manager', steps: ['Review family member care profile (isolated)', 'Select calm spa service & slot', 'Confirm delegated reservation', 'Schedule simulated reminder'] },
-  C: { title: 'Multi-Branch Spa Operations & POS', roleKey: 'business_owner', steps: ['Review branch occupancy & bookings', 'Confirm deposit & check-in', 'Deduct retail stock atomically', 'Verify revenue & staff commission'] },
-  D: { title: 'Academy Enrollment to QR Credential', roleKey: 'student', steps: ['Browse 8 VIVORA Academies', 'Complete lesson & 70%+ quiz threshold', 'Issue demo-marked credential', 'Verify QR code (demo-invalid notice)'] },
-  E: { title: 'Supplier Restock & Low-Stock Alert', roleKey: 'supplier', steps: ['Detect low-stock botanical serum SKU', 'Submit wholesale purchase order', 'Approve & simulate courier dispatch', 'Reconcile inventory ledger'] },
-  F: { title: 'Creator Referral & Commission Flow', roleKey: 'affiliate', steps: ['Generate VIVORA referral code', 'Track simulated booking attribution', 'Calculate 5% commission in integer VND', 'Log pending payout record'] },
-  G: { title: 'Recruiter & Talent Matching (ViecAI)', roleKey: 'recruiter', steps: ['Publish spa therapist role', 'Review verified academy credentials', 'Shortlist matching candidate', 'Log interview invitation (simulated)'] },
-  H: { title: 'Governance, Policy Change & Simulations', roleKey: 'platform_admin', steps: ['Switch PayOS adapter to TIMEOUT', 'Run safe simulation (no external call)', 'Update cancellation policy cutoff', 'Confirm live refund calculation updated'] },
-};
+// --- V7.2 Real 12-Scenario Experience Workflow Engine (A–L) ---
+app.get('/api/experience/runs', requireAuth, (req, res) => {
+  if (!DEMO_LOGIN_ENABLED) {
+    res.status(403).json({ error: 'DEMO_MODE_DISABLED' });
+    return;
+  }
+  const { session } = req as Request & { session: SessionRecord };
+  const scopeKey = session.demoWorkspaceId || 'default';
+  res.json({
+    scopeKey,
+    runs: getWorkflowRuns(scopeKey),
+  });
+});
 
 app.post('/api/experience/scenario/:id', (req, res) => {
   if (!DEMO_LOGIN_ENABLED) {
     res.status(403).json({ error: 'DEMO_MODE_DISABLED' });
     return;
   }
-  const id = String(req.params.id || '').toUpperCase();
-  const def = GUIDED_SCENARIOS[id];
-  if (!def) {
+  const id = String(req.params.id || '').toUpperCase() as WorkflowScenarioId;
+  if (!ALL_SCENARIO_IDS.includes(id)) {
     res.status(404).json({ error: 'SCENARIO_NOT_FOUND' });
     return;
   }
   const session = readSession(req);
+  const user = session ? getUserById(session.userId) : undefined;
   const scopeKey = session?.demoWorkspaceId || 'default';
-  const runtimeCfg = getRuntimeConfig(scopeKey);
-  res.json({
-    ok: true,
-    scenarioId: id,
-    simulated: true,
-    externalCallMade: false,
-    title: def.title,
-    recommendedRole: def.roleKey,
-    executedAt: new Date().toISOString(),
-    steps: def.steps.map((label, idx) => ({
-      step: idx + 1,
-      label,
-      status: 'SIMULATED_OK',
-    })),
-    activeRefundSample: calculateRefundPolicyVnd({
-      paidAmountVnd: 1_000_000,
-      hoursBeforeAppointment: 12,
-      fullRefundHours: runtimeCfg.cancellationPolicy.fullRefundHours,
-      partialRefundHours: runtimeCfg.cancellationPolicy.partialRefundHours,
-      partialRefundPercent: runtimeCfg.cancellationPolicy.partialRefundPercent,
-      noShowRefundPercent: runtimeCfg.cancellationPolicy.noShowRefundPercent,
-    }),
+  const ds = getDatasetForSession(session);
+  const paymentScenarioOpt = SimulationScenarioSchema.safeParse({
+    scenario: req.body?.paymentScenario || 'SUCCESS',
   });
+  const paymentScenario: SimulationScenario = paymentScenarioOpt.success ? paymentScenarioOpt.data.scenario : 'SUCCESS';
+  const stepLimit =
+    typeof req.body?.stepLimit === 'number' && req.body.stepLimit >= 1
+      ? Math.round(req.body.stepLimit)
+      : undefined;
+
+  try {
+    const result = executeWorkflowScenario({
+      appMode: APP_MODE,
+      scenarioId: id,
+      scopeKey,
+      dataset: ds,
+      actorId: user?.id ?? DEMO_USERS.consumer.id,
+      actorName: user?.fullName ?? DEMO_USERS.consumer.fullName,
+      paymentScenario,
+      stepLimit,
+    });
+    res.json({ ok: result.status === 'COMPLETED', ...result });
+  } catch (err) {
+    res.status(403).json({ error: err instanceof Error ? err.message : 'SCENARIO_EXECUTION_FAILED' });
+  }
 });
 
 // --- SMP 04 Test Data Control Center APIs (STRICTLY BLOCKED IN OFFICIAL) ---
@@ -734,37 +895,41 @@ function requireTestDataAllowed(req: Request, res: Response, next: NextFunction)
   next();
 }
 
-app.get('/api/testdata/status', requireAuth, requireTestDataAllowed, (_req, res) => {
+app.get('/api/testdata/status', requireAuth, requireTestDataAllowed, (req, res) => {
+  const { session } = req as Request & { session: SessionRecord };
+  const st = getSyntheticScope(session);
+  const active = st.activeDataset;
   res.json({
     appMode: APP_MODE,
+    scopeKey: session.demoWorkspaceId || 'default',
     presets: DATASET_PRESETS,
-    activeDataset: activeSyntheticDataset
+    activeDataset: active
       ? {
-          datasetId: activeSyntheticDataset.datasetId,
-          preset: activeSyntheticDataset.preset,
-          seedNumber: activeSyntheticDataset.seedNumber,
-          generatedAt: activeSyntheticDataset.generatedAt,
-          cities: activeSyntheticDataset.cities,
+          datasetId: active.datasetId,
+          preset: active.preset,
+          seedNumber: active.seedNumber,
+          generatedAt: active.generatedAt,
+          cities: active.cities,
           counts: {
-            organizations: activeSyntheticDataset.organizations.length,
-            branches: activeSyntheticDataset.branches.length,
-            professionals: activeSyntheticDataset.professionals.length,
-            customers: activeSyntheticDataset.customers.length,
-            services: activeSyntheticDataset.services.length,
-            products: activeSyntheticDataset.products.length,
-            appointments: activeSyntheticDataset.appointments.length,
-            orders: activeSyntheticDataset.orders.length,
-            reviews: activeSyntheticDataset.reviews.length,
-            courses: activeSyntheticDataset.coursesCount,
-            promotions: activeSyntheticDataset.promotionsCount,
-            suppliers: activeSyntheticDataset.suppliersCount,
-            partners: activeSyntheticDataset.partnersCount,
-            historyMonths: activeSyntheticDataset.historyMonths,
+            organizations: active.organizations.length,
+            branches: active.branches.length,
+            professionals: active.professionals.length,
+            customers: active.customers.length,
+            services: active.services.length,
+            products: active.products.length,
+            appointments: active.appointments.length,
+            orders: active.orders.length,
+            reviews: active.reviews.length,
+            courses: active.coursesCount,
+            promotions: active.promotionsCount,
+            suppliers: active.suppliersCount,
+            partners: active.partnersCount,
+            historyMonths: active.historyMonths,
           },
-          reconciliation: activeSyntheticDataset.reconciliation,
+          reconciliation: active.reconciliation,
         }
       : null,
-    logs: syntheticGenerationLogs.slice(0, 20),
+    logs: st.logs.slice(0, 20),
   });
 });
 
@@ -797,6 +962,8 @@ app.post('/api/testdata/generate', requireAuth, requireTestDataAllowed, (req, re
     return;
   }
 
+  const { session } = req as Request & { session: SessionRecord };
+  const st = getSyntheticScope(session);
   const startedAt = Date.now();
   const generated = generateSyntheticDataset({
     preset: preset as DatasetSizePreset,
@@ -806,7 +973,7 @@ app.post('/api/testdata/generate', requireAuth, requireTestDataAllowed, (req, re
     industryCodes,
     historyMonths,
   });
-  activeSyntheticDataset = generated;
+  st.activeDataset = generated;
   const durationMs = Date.now() - startedAt;
   const log: SyntheticGenerationLog = {
     id: `gen_${crypto.randomUUID().slice(0, 8)}`,
@@ -837,12 +1004,14 @@ app.post('/api/testdata/generate', requireAuth, requireTestDataAllowed, (req, re
     generatedAt: generated.generatedAt,
     durationMs,
   };
-  syntheticGenerationLogs.unshift(log);
+  st.logs.unshift(log);
   res.status(201).json({ log });
 });
 
 app.get('/api/testdata/records', requireAuth, requireTestDataAllowed, (req, res) => {
-  if (!activeSyntheticDataset) {
+  const { session } = req as Request & { session: SessionRecord };
+  const active = getSyntheticScope(session).activeDataset;
+  if (!active) {
     res.json({ entity: 'organizations', page: 1, limit: 20, total: 0, items: [] });
     return;
   }
@@ -852,20 +1021,20 @@ app.get('/api/testdata/records', requireAuth, requireTestDataAllowed, (req, res)
   const startIdx = (page - 1) * limit;
 
   const listMap: Record<string, unknown[]> = {
-    organizations: activeSyntheticDataset.organizations,
-    branches: activeSyntheticDataset.branches,
-    professionals: activeSyntheticDataset.professionals,
-    customers: activeSyntheticDataset.customers,
-    services: activeSyntheticDataset.services,
-    products: activeSyntheticDataset.products,
-    appointments: activeSyntheticDataset.appointments,
-    orders: activeSyntheticDataset.orders,
-    reviews: activeSyntheticDataset.reviews,
+    organizations: active.organizations,
+    branches: active.branches,
+    professionals: active.professionals,
+    customers: active.customers,
+    services: active.services,
+    products: active.products,
+    appointments: active.appointments,
+    orders: active.orders,
+    reviews: active.reviews,
   };
-  const collection = listMap[entity] || activeSyntheticDataset.organizations;
+  const collection = listMap[entity] || active.organizations;
   res.json({
     entity,
-    datasetId: activeSyntheticDataset.datasetId,
+    datasetId: active.datasetId,
     page,
     limit,
     total: collection.length,
@@ -878,7 +1047,10 @@ app.post('/api/testdata/reset', requireAuth, requireTestDataAllowed, (req, res) 
     res.status(400).json({ error: 'CONFIRMATION_REQUIRED' });
     return;
   }
-  activeSyntheticDataset = null;
+  const { session } = req as Request & { session: SessionRecord };
+  const st = getSyntheticScope(session);
+  st.activeDataset = null;
+  st.logs = [];
   res.json({ ok: true, appMode: APP_MODE });
 });
 
@@ -1181,10 +1353,8 @@ app.post('/api/demo/session', (req, res) => {
   }
   const demoUser = DEMO_USERS[parsed.data.persona];
   const prev = readSession(req);
-  const demoWorkspaceId =
-    parsed.data.workspaceId ||
-    prev?.demoWorkspaceId ||
-    `demo_${crypto.randomUUID().slice(0, 12)}`;
+  // Security: never accept arbitrary workspace ownership solely from client payload
+  const demoWorkspaceId = prev?.demoWorkspaceId || `demo_${crypto.randomUUID().slice(0, 12)}`;
   const session = issueSession(demoUser.id, demoWorkspaceId);
   const ds = getDatasetForSession(session);
   const authz = getUserPermissions(ds, demoUser.id);
@@ -1213,6 +1383,10 @@ app.post('/api/demo/reset', requireAuth, (req, res) => {
   }
   if (session.demoWorkspaceId) {
     demoDatasets.set(session.demoWorkspaceId, createSeedDataset());
+    clearSimulationScope(session.demoWorkspaceId);
+    clearConfigScope(session.demoWorkspaceId);
+    clearWorkflowRuns(session.demoWorkspaceId);
+    syntheticByScope.delete(session.demoWorkspaceId);
   }
   res.json({ ok: true, resetAt: new Date().toISOString() });
 });

@@ -20,19 +20,33 @@ import { getIntegrationReadinessList } from '../server/integrationReadiness.ts';
 import QRCode from 'qrcode';
 import { createSeedDataset, DEMO_USERS } from '../server/seed.ts';
 import {
+  clearSimulationScope,
+  getSimulationOutbox,
   getSimulationState,
   runAdapterSimulation,
   setAdapterScenario,
   SIMULATION_ADAPTERS_12,
 } from '../server/simulationAdapters.ts';
 import {
+  capturePolicySnapshot,
   CONFIG_DOMAINS_35,
+  getFullConfigState,
   getRuntimeConfig,
+  publishDraftConfig,
   resetRuntimeConfig,
+  restoreConfigRevision,
+  updateDomainConfig,
   updateRuntimeConfig,
 } from '../server/configCenter.ts';
+import {
+  ALL_SCENARIO_IDS,
+  clearWorkflowRuns,
+  executeWorkflowScenario,
+  getWorkflowRuns,
+} from '../server/workflowEngine.ts';
 import { searchCatalog } from '../server/searchEngine.ts';
 import { DICTIONARIES } from '../src/i18n/index.ts';
+import { V72_STRINGS } from '../src/i18n/v72Strings.ts';
 import { MAIN_CATEGORIES_8, normalizeSearchText } from '../src/shared/categories.ts';
 import { ADMIN_NAV_7, BUSINESS_NAV_5, MOBILE_NAV_5, MODULE_DIRECTORY, TRAINING_NAV_5 } from '../src/shared/navigation.ts';
 import {
@@ -859,13 +873,14 @@ test('createV5Repository fails closed in official mode when Supabase client is m
 });
 
 // 13. VIVORA V7.0 Verification: Governance, V7 i18n, Booking 5.0, Integration Readiness, PWA & SEO
-test('package governance aligns vivora 7.1.0 with version registry and bun.lock', () => {
+test('package governance aligns vivora 7.2.0 with version registry and bun.lock', () => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8'));
   assert.equal(pkg.name, APP_PACKAGE_NAME);
   assert.equal(pkg.name, 'vivora');
   assert.equal(pkg.version, APP_VERSION);
-  assert.equal(pkg.version, '7.1.0');
+  assert.equal(pkg.version, '7.2.0');
   assert.equal(fs.existsSync(path.resolve(process.cwd(), 'bun.lock')), true);
+  assert.ok(pkg.scripts.build.includes('sync-media-assets.ts --sync'));
 });
 
 test('V7_STRINGS has identical key parity across all 5 supported languages', () => {
@@ -996,7 +1011,7 @@ test('SEO metadata, Schema.org JSON-LD, robots.txt, and sitemap.xml are valid', 
   const html = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf8');
   assert.ok(html.includes('application/ld+json'));
   assert.ok(html.includes('"WebApplication"'));
-  assert.ok(html.includes('"softwareVersion": "7.1.0"'));
+  assert.ok(html.includes('"softwareVersion": "7.2.0"'));
   assert.ok(html.includes('apple-touch-icon.png'));
 
   const robots = fs.readFileSync(path.resolve(process.cwd(), 'public/robots.txt'), 'utf8');
@@ -1097,6 +1112,140 @@ test('V7.1 Configuration Center exposes 35 domains and live-updates downstream r
   const restored = resetRuntimeConfig(scope);
   assert.equal(restored.cancellationPolicy.fullRefundHours, 24);
   assert.equal(getRuntimeConfig(scope).cancellationPolicy.partialRefundPercent, 50);
+});
+
+// 15. VIVORA V7.2 Verification: Pure 5-Language Parity, Scoped Isolation, 35 Domains & 12 Real Scenarios
+test('V72_STRINGS has identical key parity across all 5 languages', () => {
+  const baseKeys = collectKeys(V72_STRINGS['vi-VN'] as unknown as Record<string, unknown>);
+  for (const locale of ['en', 'zh-CN', 'ja-JP', 'ko-KR'] as const) {
+    const keys = collectKeys(V72_STRINGS[locale] as unknown as Record<string, unknown>);
+    assert.deepEqual(keys, baseKeys, `V72_STRINGS mismatch for ${locale}`);
+  }
+});
+
+test('V7.2 sandbox simulation isolates independent sessions, writes outbox, and deduplicates webhooks', () => {
+  clearSimulationScope('scope_a');
+  clearSimulationScope('scope_b');
+
+  setAdapterScenario('build', 'payos', 'TIMEOUT', 'scope_a');
+  assert.equal(
+    getSimulationState('build', 'scope_a').adapters.find((a) => a.id === 'payos')?.activeScenario,
+    'TIMEOUT'
+  );
+  assert.equal(
+    getSimulationState('build', 'scope_b').adapters.find((a) => a.id === 'payos')?.activeScenario,
+    'SUCCESS'
+  );
+
+  const dsA = createSeedDataset();
+  runAdapterSimulation({
+    appMode: 'build',
+    adapterId: 'smtp',
+    scenario: 'SUCCESS',
+    actorId: 'usr_demo_consumer',
+    scopeKey: 'scope_a',
+    dataset: dsA,
+    subject: 'Test Sandbox Receipt',
+  });
+  assert.equal(getSimulationOutbox('build', 'scope_a').length, 1);
+  assert.equal(getSimulationOutbox('build', 'scope_b').length, 0);
+
+  const firstWh = runAdapterSimulation({
+    appMode: 'build',
+    adapterId: 'webhook_delivery',
+    scenario: 'SUCCESS',
+    actorId: 'usr_demo_admin',
+    scopeKey: 'scope_a',
+    idempotencyKey: 'wh_idem_001',
+  });
+  const dupWh = runAdapterSimulation({
+    appMode: 'build',
+    adapterId: 'webhook_delivery',
+    scenario: 'SUCCESS',
+    actorId: 'usr_demo_admin',
+    scopeKey: 'scope_a',
+    idempotencyKey: 'wh_idem_001',
+  });
+  assert.equal(firstWh.deduplicated, undefined);
+  assert.equal(dupWh.deduplicated, true);
+
+  clearSimulationScope('scope_a');
+  clearSimulationScope('scope_b');
+});
+
+test('V7.2 all 35 config domains support editing, draft/publish/restore revisions, branch overrides, and validation', () => {
+  const scope = 'v72_cfg_test';
+  resetRuntimeConfig(scope);
+
+  // Update a domain outside the original 5
+  const updatedDomain = updateDomainConfig(scope, 'assessment_rules', { passScorePercent: 80 });
+  assert.equal(updatedDomain.passScorePercent, 80);
+
+  // Reject inconsistent cancellation windows
+  assert.throws(
+    () => updateRuntimeConfig(scope, 'cancellationPolicy', { fullRefundHours: 6, partialRefundHours: 12 }),
+    /INCONSISTENT_CANCELLATION_WINDOW/
+  );
+
+  // Draft -> preview -> publish -> restore revision
+  updateRuntimeConfig(scope, 'cancellationPolicy', { partialRefundPercent: 75 }, { mode: 'draft' });
+  assert.equal(getRuntimeConfig(scope).cancellationPolicy.partialRefundPercent, 50);
+  const rev1 = publishDraftConfig({ scopeKey: scope, actorId: 'usr_demo_admin', note: 'v2 test' });
+  assert.equal(getRuntimeConfig(scope).cancellationPolicy.partialRefundPercent, 75);
+
+  const snap = capturePolicySnapshot(scope);
+  updateRuntimeConfig(scope, 'cancellationPolicy', { partialRefundPercent: 30 }, { mode: 'publish' });
+  assert.equal(snap.cancellationPolicy.partialRefundPercent, 75); // Snapshot immutable
+
+  // Branch override inherits org defaults except overridden fields
+  updateRuntimeConfig(scope, 'bookingPolicy', { defaultBufferMinutes: 25 }, { branchId: 'br_anvy_d1' });
+  assert.equal(getRuntimeConfig(scope, 'br_anvy_d1').bookingPolicy.defaultBufferMinutes, 25);
+  assert.equal(getRuntimeConfig(scope, 'br_other').bookingPolicy.defaultBufferMinutes, 10);
+
+  restoreConfigRevision(scope, rev1.revisionId);
+  assert.equal(getRuntimeConfig(scope).cancellationPolicy.partialRefundPercent, 75);
+  assert.equal(getFullConfigState(scope).domains.length, 35);
+});
+
+test('V7.2 all 12 real workflow scenarios (A–L) mutate sandbox records and failed payments block fulfillment', () => {
+  const scope = 'v72_wf_test';
+  clearWorkflowRuns(scope);
+  clearSimulationScope(scope);
+  resetRuntimeConfig(scope);
+  const ds = createSeedDataset();
+
+  for (const id of ALL_SCENARIO_IDS) {
+    const res = executeWorkflowScenario({
+      appMode: 'build',
+      scenarioId: id,
+      scopeKey: scope,
+      dataset: ds,
+      actorId: DEMO_USERS.consumer.id,
+      actorName: DEMO_USERS.consumer.fullName,
+      paymentScenario: 'SUCCESS',
+    });
+    assert.equal(res.status, 'COMPLETED', `Scenario ${id} failed unexpectedly`);
+    assert.ok(res.steps.length >= 3, `Scenario ${id} missing steps`);
+    assert.ok(res.createdRecordIds.length >= 1, `Scenario ${id} created no record IDs`);
+    assert.ok(res.policySnapshot.snapshotId.startsWith('psn_'));
+  }
+  assert.equal(getWorkflowRuns(scope).length, 12);
+
+  // Failed PayOS payment MUST block order fulfillment and leave stock unchanged
+  const stockBefore = ds.products.find((p) => !p.regulated && p.stockQty >= 2)!.stockQty;
+  const failedC = executeWorkflowScenario({
+    appMode: 'build',
+    scenarioId: 'C',
+    scopeKey: scope,
+    dataset: ds,
+    actorId: DEMO_USERS.consumer.id,
+    actorName: DEMO_USERS.consumer.fullName,
+    paymentScenario: 'FAILED',
+  });
+  assert.equal(failedC.status, 'FAILED');
+  assert.ok(failedC.recoveryAction);
+  assert.equal(ds.products.find((p) => !p.regulated && p.stockQty >= 2)!.stockQty, stockBefore);
+  clearWorkflowRuns(scope);
 });
 
 async function runAsyncTests() {

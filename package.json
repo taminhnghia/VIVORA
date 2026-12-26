@@ -1,14 +1,15 @@
 {
   "name": "vivora",
   "private": true,
-  "version": "7.1.0",
+  "version": "7.2.0",
   "type": "module",
   "engines": {
     "node": ">=22.0.0"
   },
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build",
+    "prepare:assets": "tsx scripts/sync-media-assets.ts --sync && tsx scripts/sync-media-assets.ts",
+    "build": "tsx scripts/sync-media-assets.ts --sync && tsx scripts/sync-media-assets.ts && vite build",
     "preview": "vite preview",
     "start": "tsx server.ts",
     "clean": "rm -rf dist server.js",

@@ -1,4 +1,4 @@
-name: VIVORA V7.0 CI Quality Gates
+name: VIVORA V7.2 CI Quality Gates
 
 on:
   push:
@@ -19,11 +19,13 @@ jobs:
           node-version: 22
       - name: Install dependencies (frozen bun.lock)
         run: bun install --frozen-lockfile
+      - name: Synchronize canonical public assets from src/assets/images
+        run: bun run sync:assets
       - name: Asset integrity & case-sensitive path check
         run: bun run validate:assets
       - name: TypeScript type check
         run: bun run lint
-      - name: Unit, booking, security, PWA, SEO, migration & isolation tests
+      - name: Unit, booking, config, simulation, workflow, security, PWA, SEO & isolation tests
         run: bun run test
       - name: Production Vite build
         run: bun run build
