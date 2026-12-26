@@ -477,16 +477,29 @@ export function calculateRefundPolicyVnd(params: {
   paidAmountVnd: number;
   hoursBeforeAppointment: number;
   isNoShow?: boolean;
+  fullRefundHours?: number;
+  partialRefundHours?: number;
+  partialRefundPercent?: number;
+  noShowRefundPercent?: number;
 }): { refundVnd: number; refundPercent: number; policyTier: 'full_refund' | 'partial_50' | 'non_refundable' } {
   const paid = Math.max(0, Math.round(params.paidAmountVnd));
-  if (params.isNoShow || params.hoursBeforeAppointment < 4) {
+  const fullHrs = params.fullRefundHours ?? 24;
+  const partialHrs = params.partialRefundHours ?? 4;
+  const partialPct = params.partialRefundPercent ?? 50;
+  const noShowPct = params.noShowRefundPercent ?? 0;
+
+  if (params.isNoShow) {
+    const refundVnd = Math.floor((paid * noShowPct) / 100);
+    return { refundVnd, refundPercent: noShowPct, policyTier: noShowPct > 0 ? 'partial_50' : 'non_refundable' };
+  }
+  if (params.hoursBeforeAppointment < partialHrs) {
     return { refundVnd: 0, refundPercent: 0, policyTier: 'non_refundable' };
   }
-  if (params.hoursBeforeAppointment >= 24) {
+  if (params.hoursBeforeAppointment >= fullHrs) {
     return { refundVnd: paid, refundPercent: 100, policyTier: 'full_refund' };
   }
-  const refundVnd = Math.floor(paid * 0.5);
-  return { refundVnd, refundPercent: 50, policyTier: 'partial_50' };
+  const refundVnd = Math.floor((paid * partialPct) / 100);
+  return { refundVnd, refundPercent: partialPct, policyTier: partialPct > 0 ? 'partial_50' : 'non_refundable' };
 }
 
 export function evaluateBookingV5(input: BookingV5EvaluationInput): BookingV5EvaluationResult {

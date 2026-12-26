@@ -106,7 +106,7 @@ const refTargets = [
   path.join(PUBLIC_DIR, 'sw.js'),
 ];
 
-const localAssetPattern = /['"`](?:https:\/\/vivora-asia\.vercel\.app)?(\/(?:images\/[A-Za-z0-9_.-]+\.(?:jpg|jpeg|png|webp|svg)|(?:favicon|icon)\.svg|pwa-[A-Za-z0-9_.-]+\.png|apple-touch-icon\.png))['"`]/g;
+const localAssetPattern = /['"`](?:https:\/\/vivora-asia\.vercel\.app)?(\/(?:images\/[A-Za-z0-9_.-]+\.(?:jpg|jpeg|png|webp|svg)|(?:favicon|icon)\.svg|favicon\.ico|favicon-[0-9x]+\.png|pwa-[A-Za-z0-9_.-]+\.png|apple-touch-icon\.png))['"`]/g;
 const referencedPaths = new Set<string>();
 
 for (const file of refTargets) {

@@ -31,6 +31,21 @@ import {
   evaluateAllFeatures,
   FEATURE_CONTROL_REGISTRY,
 } from './server/featureControl.ts';
+import {
+  assertSimulationAllowed,
+  getSimulationState,
+  runAdapterSimulation,
+  setAdapterScenario,
+  type SimulationAdapterId,
+  type SimulationScenario,
+} from './server/simulationAdapters.ts';
+import {
+  CONFIG_DOMAINS_35,
+  getRuntimeConfig,
+  resetRuntimeConfig,
+  updateRuntimeConfig,
+  type RuntimeConfigValues,
+} from './server/configCenter.ts';
 import { searchCatalog } from './server/searchEngine.ts';
 import {
   createSupabaseRepository,
@@ -491,6 +506,218 @@ app.get('/api/admin/features', requireAuth, requireAdmin, (_req, res) => {
   });
 });
 
+// --- V7.1 Simulation Adapter Framework (STRICTLY BLOCKED IN OFFICIAL) ---
+const SimulationScenarioSchema = z.object({
+  scenario: z.enum(['SUCCESS', 'PENDING', 'FAILED', 'TIMEOUT', 'CANCELLED', 'RETRY', 'EXPIRED']),
+});
+
+app.get('/api/admin/simulations', requireAuth, requireAdmin, (_req, res) => {
+  try {
+    res.json(getSimulationState(APP_MODE));
+  } catch (err) {
+    res.status(403).json({ error: err instanceof Error ? err.message : 'SIMULATION_DISABLED_IN_OFFICIAL', appMode: APP_MODE });
+  }
+});
+
+app.patch('/api/admin/simulations/:adapterId/scenario', requireAuth, requireAdmin, (req, res) => {
+  try {
+    assertSimulationAllowed(APP_MODE);
+  } catch {
+    res.status(403).json({ error: 'SIMULATION_DISABLED_IN_OFFICIAL', appMode: APP_MODE });
+    return;
+  }
+  const parsed = SimulationScenarioSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'INVALID_SCENARIO' });
+    return;
+  }
+  try {
+    const adapter = setAdapterScenario(
+      APP_MODE,
+      req.params.adapterId as SimulationAdapterId,
+      parsed.data.scenario as SimulationScenario
+    );
+    res.json({ ok: true, adapter, simulated: true });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'SIMULATION_ERROR';
+    res.status(msg === 'ADAPTER_NOT_FOUND' ? 404 : 400).json({ error: msg });
+  }
+});
+
+app.post('/api/admin/simulations/:adapterId/run', requireAuth, requireAdmin, (req, res) => {
+  try {
+    assertSimulationAllowed(APP_MODE);
+  } catch {
+    res.status(403).json({ error: 'SIMULATION_DISABLED_IN_OFFICIAL', appMode: APP_MODE });
+    return;
+  }
+  const { user, session } = req as Request & { session: SessionRecord; user: UserProfile };
+  const scenarioOpt = req.body?.scenario
+    ? SimulationScenarioSchema.safeParse({ scenario: req.body.scenario })
+    : null;
+  if (scenarioOpt && !scenarioOpt.success) {
+    res.status(400).json({ error: 'INVALID_SCENARIO' });
+    return;
+  }
+  try {
+    const log = runAdapterSimulation({
+      appMode: APP_MODE,
+      adapterId: req.params.adapterId as SimulationAdapterId,
+      scenario: scenarioOpt?.data?.scenario as SimulationScenario | undefined,
+      actorId: user.id,
+    });
+    const ds = getDatasetForSession(session);
+    ds.auditLogs.unshift({
+      id: `aud_${crypto.randomUUID().slice(0, 8)}`,
+      actorId: user.id,
+      actorName: user.fullName,
+      action: 'SIMULATION_EXECUTED',
+      resourceType: 'simulation_adapter',
+      resourceId: log.adapterId,
+      organizationId: null,
+      detail: `[SIMULATED] ${log.adapterId} → ${log.scenario} (externalCallMade=false)`,
+      timestamp: log.timestamp,
+    });
+    res.json({ ok: true, log });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'SIMULATION_ERROR';
+    res.status(msg === 'ADAPTER_NOT_FOUND' ? 404 : 400).json({ error: msg });
+  }
+});
+
+// --- V7.1 Configuration Center (35 Domains + Live Scoped Runtime Policy) ---
+const VALID_CONFIG_SECTIONS = new Set<keyof RuntimeConfigValues>([
+  'cancellationPolicy',
+  'bookingPolicy',
+  'commissionPolicy',
+  'taxPolicy',
+  'loyaltyPolicy',
+]);
+
+app.get('/api/admin/config-center', requireAuth, requireAdmin, (req, res) => {
+  const { session } = req as Request & { session: SessionRecord };
+  const scopeKey = session.demoWorkspaceId || 'default';
+  res.json({
+    appMode: APP_MODE,
+    scopeKey,
+    domainCount: CONFIG_DOMAINS_35.length,
+    domains: CONFIG_DOMAINS_35,
+    values: getRuntimeConfig(scopeKey),
+  });
+});
+
+app.patch('/api/admin/config-center/:section', requireAuth, requireAdmin, (req, res) => {
+  const section = req.params.section as keyof RuntimeConfigValues;
+  if (!VALID_CONFIG_SECTIONS.has(section)) {
+    res.status(400).json({ error: 'INVALID_CONFIG_SECTION' });
+    return;
+  }
+  const patch = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+  const { session, user } = req as Request & { session: SessionRecord; user: UserProfile };
+  const scopeKey = session.demoWorkspaceId || 'default';
+  const values = updateRuntimeConfig(scopeKey, section, patch);
+  const ds = getDatasetForSession(session);
+  ds.auditLogs.unshift({
+    id: `aud_${crypto.randomUUID().slice(0, 8)}`,
+    actorId: user.id,
+    actorName: user.fullName,
+    action: 'CONFIG_POLICY_UPDATED',
+    resourceType: 'config_center',
+    resourceId: section,
+    organizationId: null,
+    detail: `Updated ${section} in scope ${scopeKey}.`,
+    timestamp: new Date().toISOString(),
+  });
+  res.json({ ok: true, scopeKey, section, values });
+});
+
+app.post('/api/admin/config-center/reset', requireAuth, requireAdmin, (req, res) => {
+  const { session } = req as Request & { session: SessionRecord };
+  const scopeKey = session.demoWorkspaceId || 'default';
+  const values = resetRuntimeConfig(scopeKey);
+  res.json({ ok: true, scopeKey, values });
+});
+
+const PolicyPreviewSchema = z.object({
+  paidAmountVnd: z.number().int().min(0).max(500_000_000),
+  hoursBeforeAppointment: z.number().min(0).max(720),
+});
+
+app.post('/api/config/policy-preview', (req, res) => {
+  const parsed = PolicyPreviewSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'INVALID_POLICY_PREVIEW_INPUT' });
+    return;
+  }
+  const session = readSession(req);
+  const scopeKey = session?.demoWorkspaceId || 'default';
+  const runtimeCfg = getRuntimeConfig(scopeKey);
+  const refund = calculateRefundPolicyVnd({
+    paidAmountVnd: parsed.data.paidAmountVnd,
+    hoursBeforeAppointment: parsed.data.hoursBeforeAppointment,
+    fullRefundHours: runtimeCfg.cancellationPolicy.fullRefundHours,
+    partialRefundHours: runtimeCfg.cancellationPolicy.partialRefundHours,
+    partialRefundPercent: runtimeCfg.cancellationPolicy.partialRefundPercent,
+    noShowRefundPercent: runtimeCfg.cancellationPolicy.noShowRefundPercent,
+  });
+  res.json({
+    scopeKey,
+    cancellationPolicy: runtimeCfg.cancellationPolicy,
+    bookingPolicy: runtimeCfg.bookingPolicy,
+    refund,
+  });
+});
+
+// --- V7.1 Guided Experience Scenarios (A–H) Safe Simulator ---
+const GUIDED_SCENARIOS: Record<string, { title: string; steps: string[]; roleKey: string }> = {
+  A: { title: 'Consumer Discovery to Loyalty Earn', roleKey: 'consumer', steps: ['Search & filter verified service', 'Evaluate Booking 5.0 slot & prep buffer', 'Complete sandbox VietQR checkout', 'Append-only VP loyalty credit'] },
+  B: { title: 'Family Caregiver Delegated Booking', roleKey: 'family_manager', steps: ['Review family member care profile (isolated)', 'Select calm spa service & slot', 'Confirm delegated reservation', 'Schedule simulated reminder'] },
+  C: { title: 'Multi-Branch Spa Operations & POS', roleKey: 'business_owner', steps: ['Review branch occupancy & bookings', 'Confirm deposit & check-in', 'Deduct retail stock atomically', 'Verify revenue & staff commission'] },
+  D: { title: 'Academy Enrollment to QR Credential', roleKey: 'student', steps: ['Browse 8 VIVORA Academies', 'Complete lesson & 70%+ quiz threshold', 'Issue demo-marked credential', 'Verify QR code (demo-invalid notice)'] },
+  E: { title: 'Supplier Restock & Low-Stock Alert', roleKey: 'supplier', steps: ['Detect low-stock botanical serum SKU', 'Submit wholesale purchase order', 'Approve & simulate courier dispatch', 'Reconcile inventory ledger'] },
+  F: { title: 'Creator Referral & Commission Flow', roleKey: 'affiliate', steps: ['Generate VIVORA referral code', 'Track simulated booking attribution', 'Calculate 5% commission in integer VND', 'Log pending payout record'] },
+  G: { title: 'Recruiter & Talent Matching (ViecAI)', roleKey: 'recruiter', steps: ['Publish spa therapist role', 'Review verified academy credentials', 'Shortlist matching candidate', 'Log interview invitation (simulated)'] },
+  H: { title: 'Governance, Policy Change & Simulations', roleKey: 'platform_admin', steps: ['Switch PayOS adapter to TIMEOUT', 'Run safe simulation (no external call)', 'Update cancellation policy cutoff', 'Confirm live refund calculation updated'] },
+};
+
+app.post('/api/experience/scenario/:id', (req, res) => {
+  if (!DEMO_LOGIN_ENABLED) {
+    res.status(403).json({ error: 'DEMO_MODE_DISABLED' });
+    return;
+  }
+  const id = String(req.params.id || '').toUpperCase();
+  const def = GUIDED_SCENARIOS[id];
+  if (!def) {
+    res.status(404).json({ error: 'SCENARIO_NOT_FOUND' });
+    return;
+  }
+  const session = readSession(req);
+  const scopeKey = session?.demoWorkspaceId || 'default';
+  const runtimeCfg = getRuntimeConfig(scopeKey);
+  res.json({
+    ok: true,
+    scenarioId: id,
+    simulated: true,
+    externalCallMade: false,
+    title: def.title,
+    recommendedRole: def.roleKey,
+    executedAt: new Date().toISOString(),
+    steps: def.steps.map((label, idx) => ({
+      step: idx + 1,
+      label,
+      status: 'SIMULATED_OK',
+    })),
+    activeRefundSample: calculateRefundPolicyVnd({
+      paidAmountVnd: 1_000_000,
+      hoursBeforeAppointment: 12,
+      fullRefundHours: runtimeCfg.cancellationPolicy.fullRefundHours,
+      partialRefundHours: runtimeCfg.cancellationPolicy.partialRefundHours,
+      partialRefundPercent: runtimeCfg.cancellationPolicy.partialRefundPercent,
+      noShowRefundPercent: runtimeCfg.cancellationPolicy.noShowRefundPercent,
+    }),
+  });
+});
+
 // --- SMP 04 Test Data Control Center APIs (STRICTLY BLOCKED IN OFFICIAL) ---
 function requireTestDataAllowed(req: Request, res: Response, next: NextFunction) {
   if (APP_MODE === 'official' || !TEST_DATA_SEED_ENABLED) {
@@ -922,13 +1149,21 @@ app.post('/api/auth/google', async (req, res) => {
 const DemoLoginSchema = z.object({
   persona: z.enum([
     'consumer',
+    'family_manager',
+    'professional',
     'business_owner',
     'branch_manager',
     'receptionist',
     'marketing',
-    'professional',
+    'academy_admin',
+    'instructor',
+    'student',
     'supplier',
     'affiliate',
+    'recruiter',
+    'platform_ops',
+    'customer_support',
+    'finance_admin',
     'platform_admin',
   ]),
   workspaceId: z.string().max(64).optional(),
@@ -1785,15 +2020,18 @@ app.post('/api/bookings/v5/evaluate', (req, res) => {
     res.status(404).json({ error: 'SERVICE_NOT_FOUND' });
     return;
   }
+  const scopeKey = session?.demoWorkspaceId || 'default';
+  const runtimeCfg = getRuntimeConfig(scopeKey);
+  const effectiveAllowWaitlist = parsed.data.allowWaitlist && runtimeCfg.bookingPolicy.allowWaitlist;
   const evaluation = evaluateBookingV5({
     services: matchedServices.map((s) => ({
       id: s.id,
       durationMinutes: s.durationMinutes,
-      prepMinutes: s.prepMinutes,
-      bufferMinutes: s.bufferMinutes,
+      prepMinutes: Math.max(s.prepMinutes, runtimeCfg.bookingPolicy.defaultPrepMinutes),
+      bufferMinutes: Math.max(s.bufferMinutes, runtimeCfg.bookingPolicy.defaultBufferMinutes),
       priceVnd: s.priceVnd,
       depositVnd: s.depositVnd,
-      capacity: s.capacity,
+      capacity: Math.min(s.capacity, runtimeCfg.bookingPolicy.maxGuestsPerBooking),
       regulated: s.regulated,
     })),
     guestCount: parsed.data.guestCount,
@@ -1805,17 +2043,21 @@ app.post('/api/bookings/v5/evaluate', (req, res) => {
     professionalId: parsed.data.professionalId,
     roomId: parsed.data.roomId,
     equipmentId: parsed.data.equipmentId,
-    recurringWeeks: parsed.data.recurringWeeks,
-    allowWaitlist: parsed.data.allowWaitlist,
+    recurringWeeks: Math.min(parsed.data.recurringWeeks, runtimeCfg.bookingPolicy.maxRecurringWeeks),
+    allowWaitlist: effectiveAllowWaitlist,
   });
   const refundPreview =
     parsed.data.hoursBeforeCancellation !== undefined
       ? calculateRefundPolicyVnd({
           paidAmountVnd: evaluation.requiredDepositVnd || evaluation.totalPriceVnd,
           hoursBeforeAppointment: parsed.data.hoursBeforeCancellation,
+          fullRefundHours: runtimeCfg.cancellationPolicy.fullRefundHours,
+          partialRefundHours: runtimeCfg.cancellationPolicy.partialRefundHours,
+          partialRefundPercent: runtimeCfg.cancellationPolicy.partialRefundPercent,
+          noShowRefundPercent: runtimeCfg.cancellationPolicy.noShowRefundPercent,
         })
       : null;
-  res.json({ evaluation, refundPreview });
+  res.json({ evaluation, refundPreview, appliedPolicyScope: scopeKey, bookingPolicy: runtimeCfg.bookingPolicy, cancellationPolicy: runtimeCfg.cancellationPolicy });
 });
 
 // --- Server-Side AI Concierge (with honest non-AI guided fallback when key unconfigured) ---

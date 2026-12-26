@@ -14,7 +14,7 @@
       "destination": "/api/index.ts"
     },
     {
-      "source": "/((?!api/|assets/|src/assets/|images/|manifest\\.json|robots\\.txt|sitemap\\.xml|sw\\.js|icon\\.svg|favicon\\.svg|apple-touch-icon\\.png|pwa-[0-9a-zA-Z_-]+\\.png|offline\\.html).*)",
+      "source": "/((?!api/|assets/|src/assets/|images/|manifest\\.json|robots\\.txt|sitemap\\.xml|sw\\.js|icon\\.svg|favicon\\.svg|favicon\\.ico|favicon-[0-9x]+\\.png|apple-touch-icon\\.png|pwa-[0-9a-zA-Z_-]+\\.png|offline\\.html).*)",
       "destination": "/index.html"
     }
   ],

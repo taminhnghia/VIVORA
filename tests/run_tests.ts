@@ -18,7 +18,19 @@ import {
 } from '../server/engines.ts';
 import { getIntegrationReadinessList } from '../server/integrationReadiness.ts';
 import QRCode from 'qrcode';
-import { createSeedDataset } from '../server/seed.ts';
+import { createSeedDataset, DEMO_USERS } from '../server/seed.ts';
+import {
+  getSimulationState,
+  runAdapterSimulation,
+  setAdapterScenario,
+  SIMULATION_ADAPTERS_12,
+} from '../server/simulationAdapters.ts';
+import {
+  CONFIG_DOMAINS_35,
+  getRuntimeConfig,
+  resetRuntimeConfig,
+  updateRuntimeConfig,
+} from '../server/configCenter.ts';
 import { searchCatalog } from '../server/searchEngine.ts';
 import { DICTIONARIES } from '../src/i18n/index.ts';
 import { MAIN_CATEGORIES_8, normalizeSearchText } from '../src/shared/categories.ts';
@@ -545,9 +557,9 @@ test('Official readiness check rejects unsafe configs and passes hardened config
   assert.equal(safe.blockers.length, 0);
 });
 
-test('Media Universe catalogs 12 real verified assets cleanly apart from the 3,200 target', () => {
+test('Media Universe catalogs 14 real verified assets cleanly apart from the 3,200 target', () => {
   const summary = getMediaCoverageSummary(CURATED_MEDIA_ASSETS);
-  assert.equal(summary.actualTotal, 12);
+  assert.equal(summary.actualTotal, 14);
   assert.equal(MEDIA_UNIVERSE_TOTAL_TARGET, 3200);
   assert.equal(summary.targetTotal, 3200);
   assert.equal(summary.duplicates, 0);
@@ -847,12 +859,12 @@ test('createV5Repository fails closed in official mode when Supabase client is m
 });
 
 // 13. VIVORA V7.0 Verification: Governance, V7 i18n, Booking 5.0, Integration Readiness, PWA & SEO
-test('package governance aligns vivora 7.0.0 with version registry and bun.lock', () => {
+test('package governance aligns vivora 7.1.0 with version registry and bun.lock', () => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8'));
   assert.equal(pkg.name, APP_PACKAGE_NAME);
   assert.equal(pkg.name, 'vivora');
   assert.equal(pkg.version, APP_VERSION);
-  assert.equal(pkg.version, '7.0.0');
+  assert.equal(pkg.version, '7.1.0');
   assert.equal(fs.existsSync(path.resolve(process.cwd(), 'bun.lock')), true);
 });
 
@@ -970,6 +982,9 @@ test('PWA manifest, icons, and safe service worker exclusions satisfy V7.0 compl
   assert.equal(has512Any, true);
   assert.equal(has512Maskable, true);
   assert.equal(fs.existsSync(path.resolve(process.cwd(), 'public/apple-touch-icon.png')), true);
+  assert.equal(fs.existsSync(path.resolve(process.cwd(), 'public/favicon.ico')), true);
+  assert.equal(fs.existsSync(path.resolve(process.cwd(), 'public/favicon-32x32.png')), true);
+  assert.equal(fs.existsSync(path.resolve(process.cwd(), 'public/favicon-16x16.png')), true);
 
   const sw = fs.readFileSync(path.resolve(process.cwd(), 'public/sw.js'), 'utf8');
   for (const term of ['/api/', 'auth', 'health', 'skin-journal', 'loyalty', 'payos', 'checkout', 'booking']) {
@@ -981,7 +996,7 @@ test('SEO metadata, Schema.org JSON-LD, robots.txt, and sitemap.xml are valid', 
   const html = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf8');
   assert.ok(html.includes('application/ld+json'));
   assert.ok(html.includes('"WebApplication"'));
-  assert.ok(html.includes('"softwareVersion": "7.0.0"'));
+  assert.ok(html.includes('"softwareVersion": "7.1.0"'));
   assert.ok(html.includes('apple-touch-icon.png'));
 
   const robots = fs.readFileSync(path.resolve(process.cwd(), 'public/robots.txt'), 'utf8');
@@ -992,6 +1007,96 @@ test('SEO metadata, Schema.org JSON-LD, robots.txt, and sitemap.xml are valid', 
   const sitemap = fs.readFileSync(path.resolve(process.cwd(), 'public/sitemap.xml'), 'utf8');
   assert.ok(sitemap.includes('<urlset'));
   assert.ok(sitemap.includes('https://vivora-asia.vercel.app/'));
+});
+
+// 14. VIVORA V7.1 Extension Verification: 16 Roles, 12 Simulation Adapters, 35 Config Domains
+test('V7.1 Experience Center provides all 16 required roles plus RBAC assignments', () => {
+  const requiredRoles = [
+    'consumer',
+    'family_manager',
+    'professional',
+    'business_owner',
+    'branch_manager',
+    'receptionist',
+    'academy_admin',
+    'instructor',
+    'student',
+    'supplier',
+    'affiliate',
+    'recruiter',
+    'platform_ops',
+    'customer_support',
+    'finance_admin',
+    'platform_admin',
+  ];
+  const ds = createSeedDataset();
+  for (const key of requiredRoles) {
+    const profile = DEMO_USERS[key];
+    assert.ok(profile, `Missing DEMO_USERS entry for ${key}`);
+    assert.equal(profile.isDemo, true);
+    const assignments = ds.roleAssignments.filter((ra) => ra.userId === profile.id);
+    assert.ok(assignments.length > 0, `Missing RBAC roleAssignments for ${key} (${profile.id})`);
+  }
+  // Legacy marketing persona kept for backward compatibility
+  assert.ok(DEMO_USERS.marketing);
+});
+
+test('V7.1 Simulation Adapter Framework exposes 12 adapters and strictly blocks OFFICIAL mode', () => {
+  assert.equal(SIMULATION_ADAPTERS_12.length, 12);
+  const buildState = getSimulationState('build');
+  assert.equal(buildState.adapters.length, 12);
+  assert.equal(buildState.simulatedOnly, true);
+  assert.equal(buildState.externalCallsBlocked, true);
+
+  setAdapterScenario('build', 'payos', 'TIMEOUT');
+  const log = runAdapterSimulation({ appMode: 'build', adapterId: 'payos', actorId: 'usr_demo_admin' });
+  assert.equal(log.scenario, 'TIMEOUT');
+  assert.equal(log.simulated, true);
+  assert.equal(log.externalCallMade, false);
+  setAdapterScenario('build', 'payos', 'SUCCESS');
+
+  assert.throws(() => getSimulationState('official'), /SIMULATION_DISABLED_IN_OFFICIAL/);
+  assert.throws(() => setAdapterScenario('official', 'payos', 'FAILED'), /SIMULATION_DISABLED_IN_OFFICIAL/);
+  assert.throws(
+    () => runAdapterSimulation({ appMode: 'official', adapterId: 'payos', actorId: 'usr_demo_admin' }),
+    /SIMULATION_DISABLED_IN_OFFICIAL/
+  );
+  assert.throws(() => setAdapterScenario('build', 'google_oauth', 'RETRY'), /SCENARIO_NOT_SUPPORTED/);
+});
+
+test('V7.1 Configuration Center exposes 35 domains and live-updates downstream refund math', () => {
+  assert.equal(CONFIG_DOMAINS_35.length, 35);
+  const scope = 'test_v71_scope';
+  const initial = resetRuntimeConfig(scope);
+  const baseRefund = calculateRefundPolicyVnd({
+    paidAmountVnd: 1_000_000,
+    hoursBeforeAppointment: 12,
+    fullRefundHours: initial.cancellationPolicy.fullRefundHours,
+    partialRefundHours: initial.cancellationPolicy.partialRefundHours,
+    partialRefundPercent: initial.cancellationPolicy.partialRefundPercent,
+    noShowRefundPercent: initial.cancellationPolicy.noShowRefundPercent,
+  });
+  assert.equal(baseRefund.refundVnd, 500_000);
+  assert.equal(baseRefund.refundPercent, 50);
+
+  const updated = updateRuntimeConfig(scope, 'cancellationPolicy', {
+    fullRefundHours: 10,
+    partialRefundPercent: 80,
+  });
+  const nextRefund = calculateRefundPolicyVnd({
+    paidAmountVnd: 1_000_000,
+    hoursBeforeAppointment: 12,
+    fullRefundHours: updated.cancellationPolicy.fullRefundHours,
+    partialRefundHours: updated.cancellationPolicy.partialRefundHours,
+    partialRefundPercent: updated.cancellationPolicy.partialRefundPercent,
+    noShowRefundPercent: updated.cancellationPolicy.noShowRefundPercent,
+  });
+  assert.equal(nextRefund.refundVnd, 1_000_000);
+  assert.equal(nextRefund.refundPercent, 100);
+
+  const restored = resetRuntimeConfig(scope);
+  assert.equal(restored.cancellationPolicy.fullRefundHours, 24);
+  assert.equal(getRuntimeConfig(scope).cancellationPolicy.partialRefundPercent, 50);
 });
 
 async function runAsyncTests() {

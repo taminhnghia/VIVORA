@@ -15,21 +15,11 @@ export const VivoraLogoMark: React.FC<VivoraLogoMarkProps> = ({ size = 28, class
     className={`shrink-0 rounded-md ${className}`}
   >
     <rect width="64" height="64" rx="14" fill="#164B43" />
+    <path d="M12 15H20L32 39L44 15H52L35.5 49H28.5L12 15Z" fill="#D8B784" />
     <path
-      d="M13 18L32 49L51 18H42L32 35L22 18H13Z"
-      fill="none"
-      stroke="#D8B784"
-      strokeWidth="2.8"
-      strokeLinejoin="round"
+      d="M32 14C26 22 25 27.5 25 30.5C25 34.6 28.1 38 32 38C35.9 38 39 34.6 39 30.5C39 27.5 38 22 32 14Z"
+      fill="#F8F5ED"
     />
-    <path
-      d="M32 13C27 19 27 27 32 34C37 27 37 19 32 13Z"
-      fill="none"
-      stroke="#F8F5ED"
-      strokeWidth="2.2"
-      strokeLinejoin="round"
-    />
-    <path d="M32 18V39" stroke="#D8B784" strokeWidth="1.6" strokeLinecap="round" />
   </svg>
 );
 
@@ -64,6 +54,7 @@ export const VivoraAvatar: React.FC<VivoraAvatarProps> = ({
     <img
       src={src}
       alt={alt}
+      referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={`${sizeClass} ${className} rounded-full object-cover border border-[#D8B784]/40 shrink-0 bg-[#164B43]`}
       loading="lazy"

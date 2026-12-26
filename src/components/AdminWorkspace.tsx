@@ -10,6 +10,7 @@ import {
   Plug,
   Server,
   ShieldCheck,
+  Zap,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext.tsx';
@@ -17,6 +18,7 @@ import { formatDate } from '../i18n/index.ts';
 import { V7_STRINGS } from '../i18n/v7Strings.ts';
 import { IntegrationReadinessPanel } from './IntegrationReadinessPanel.tsx';
 import { MediaUniversePanel } from './MediaUniversePanel.tsx';
+import { SimulationConfigPanel } from './SimulationConfigPanel.tsx';
 import {
   ECOSYSTEM_ADAPTERS_11,
   EDUCATION_ROLES_16,
@@ -87,10 +89,10 @@ interface AdminPayload {
   counts: Record<string, number>;
 }
 
-type AdminSection = 'overview' | 'verification' | 'masterData' | 'media' | 'flags' | 'audit' | 'integrations' | 'environment';
+type AdminSection = 'overview' | 'verification' | 'masterData' | 'media' | 'flags' | 'audit' | 'integrations' | 'simulations' | 'environment';
 
 export const AdminWorkspace: React.FC = () => {
-  const { locale, t, apiFetch, setActiveWorkspace, resetDemoSession, pushToast, dataRevision, bumpRevision } = useApp();
+  const { locale, t, apiFetch, setActiveWorkspace, resetDemoSession, pushToast, dataRevision, bumpRevision, publicData } = useApp();
   const [section, setSection] = useState<AdminSection>('overview');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [data, setData] = useState<AdminPayload | null>(null);
@@ -155,6 +157,7 @@ export const AdminWorkspace: React.FC = () => {
     { id: 'flags', label: t.admin.nav.flags, icon: Flag },
     { id: 'audit', label: t.admin.nav.audit, icon: Activity },
     { id: 'integrations', label: V7_STRINGS[locale].integrations.tabLabel, icon: Plug },
+    ...(publicData?.appMode !== 'official' ? [{ id: 'simulations' as AdminSection, label: 'Simulations & Config', icon: Zap }] : []),
     { id: 'environment', label: t.admin.nav.environment, icon: Server },
   ];
 
@@ -219,6 +222,20 @@ export const AdminWorkspace: React.FC = () => {
             <ImageIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             {!sidebarCollapsed && <span>Media Universe</span>}
           </button>
+          {publicData?.appMode !== 'official' && (
+            <button
+              onClick={() => setSection('simulations')}
+              title={sidebarCollapsed ? 'Simulations & Config' : undefined}
+              className={`flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-md whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                section === 'simulations'
+                  ? 'bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] font-semibold'
+                  : 'text-[#53615D] dark:text-[#B5C1BC] hover:bg-[#EFEBE1] dark:hover:bg-[#18201E]'
+              }`}
+            >
+              <Zap className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              {!sidebarCollapsed && <span>Simulations & Config</span>}
+            </button>
+          )}
         </nav>
       </aside>
 
@@ -454,6 +471,7 @@ export const AdminWorkspace: React.FC = () => {
             )}
 
             {section === 'integrations' && <IntegrationReadinessPanel />}
+            {section === 'simulations' && <SimulationConfigPanel />}
 
             {section === 'environment' && (
               <div className="p-6 bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl space-y-4 max-w-2xl">

@@ -1,6 +1,7 @@
 import {
   ArrowRight,
   CheckCircle2,
+  Compass,
   Database,
   Eye,
   Play,
@@ -80,11 +81,80 @@ interface PaginatedRecords {
 }
 
 const PERSONA_GROUPS: { group: string; keys: string[] }[] = [
-  { group: 'Customers & Service Providers', keys: ['consumer', 'professional'] },
-  { group: 'Business Operations', keys: ['business_owner', 'branch_manager', 'receptionist'] },
-  { group: 'Growth, Supply & Partners', keys: ['marketing', 'supplier', 'affiliate'] },
-  { group: 'Platform Governance & Admin', keys: ['platform_admin'] },
+  { group: 'Consumers, Family & Professionals', keys: ['consumer', 'family_manager', 'professional'] },
+  { group: 'Business Operations & Staff', keys: ['business_owner', 'branch_manager', 'receptionist'] },
+  { group: 'Academy & Education OS', keys: ['academy_admin', 'instructor', 'student'] },
+  { group: 'Supply, Growth & Careers', keys: ['supplier', 'affiliate', 'recruiter'] },
+  { group: 'Platform Ops, Support, Finance & Admin', keys: ['platform_ops', 'customer_support', 'finance_admin', 'platform_admin'] },
 ];
+
+const EXTRA_PERSONA_META: Record<string, { label: string; desc: string; org: string }> = {
+  family_manager: {
+    label: 'Family Manager',
+    desc: 'Delegated bookings, separate family care profiles, and shared appointment reminders.',
+    org: 'Household Account (Isolated)',
+  },
+  receptionist: {
+    label: 'Staff / Receptionist',
+    desc: 'Front-desk check-in, walk-in booking schedule, and customer arrival notes.',
+    org: 'AnVy Quận 1 (Flagship)',
+  },
+  academy_admin: {
+    label: 'Academy Administrator',
+    desc: 'Manage 8 VIVORA Academies, training cohorts, faculty schedules, and accreditation.',
+    org: 'VIVORA Academy · AnVy',
+  },
+  instructor: {
+    label: 'Instructor',
+    desc: 'Teach LMS modules, mark attendance, and evaluate practical assessments.',
+    org: 'AnVy Quận 1 (Flagship)',
+  },
+  student: {
+    label: 'Student',
+    desc: 'Complete courses, pass 70%+ quizzes, and earn demo-marked QR credentials.',
+    org: 'VIVORA Academy Learner',
+  },
+  recruiter: {
+    label: 'Recruiter (Careers / ViecAI)',
+    desc: 'Post wellness jobs, filter academy-verified candidates, and coordinate interviews.',
+    org: 'AnVy Botanical Sanctuary',
+  },
+  platform_ops: {
+    label: 'Platform Operations',
+    desc: 'Monitor ecosystem health, provider verifications, feature governance, and audit logs.',
+    org: 'VIVORA Platform Ops',
+  },
+  customer_support: {
+    label: 'Customer Support',
+    desc: 'Assist bookings, reschedules, refund inquiries, and customer care desk tickets.',
+    org: 'VIVORA Support Desk',
+  },
+  finance_admin: {
+    label: 'Finance Administrator',
+    desc: 'Review integer VND settlements, VAT policies, commissions, and refund reconciliations.',
+    org: 'VIVORA Finance Control',
+  },
+};
+
+const GUIDED_SCENARIO_LIST = [
+  { id: 'A', role: 'consumer', title: 'Consumer Discovery to Loyalty Earn', desc: 'Find a verified spa service, evaluate Booking 5.0 slots, simulate checkout, and credit VP points.' },
+  { id: 'B', role: 'family_manager', title: 'Family Caregiver Delegated Booking', desc: 'Book for a family member while keeping care preferences separated from commercial CRM.' },
+  { id: 'C', role: 'business_owner', title: 'Multi-Branch Spa Operations & POS', desc: 'Check branch occupancy, deposit rules, retail inventory deduction, and commission math.' },
+  { id: 'D', role: 'student', title: 'Academy Enrollment to QR Credential', desc: 'Enroll in a VIVORA Academy course, pass assessments, and preview QR verification.' },
+  { id: 'E', role: 'supplier', title: 'Supplier Restock & Low-Stock Alert', desc: 'Respond to low-stock botanical serum alerts, create wholesale PO, and simulate shipping.' },
+  { id: 'F', role: 'affiliate', title: 'Creator Referral & Commission Flow', desc: 'Track attribution code, compute 5% integer VND commission, and review pending payout.' },
+  { id: 'G', role: 'recruiter', title: 'Recruiter & Talent Matching (ViecAI)', desc: 'Review verified academy credentials and shortlist matching spa & wellness specialists.' },
+  { id: 'H', role: 'platform_admin', title: 'Governance, Policy Change & Simulations', desc: 'Toggle PayOS simulation to TIMEOUT, adjust cancellation policy, and verify live refund math.' },
+];
+
+interface ScenarioRunResult {
+  scenarioId: string;
+  title: string;
+  simulated: boolean;
+  externalCallMade: boolean;
+  steps: { step: number; label: string; status: string }[];
+  activeRefundSample: { refundVnd: number; refundPercent: number; policyTier: string };
+}
 
 const ENTITY_OPTIONS = [
   'organizations',
@@ -111,9 +181,11 @@ export const DemoCenter: React.FC = () => {
     pushToast,
   } = useApp();
 
-  const [activeTab, setActiveTab] = useState<'roles' | 'testdata'>('roles');
+  const [activeTab, setActiveTab] = useState<'roles' | 'scenarios' | 'testdata'>('roles');
   const [loadingKey, setLoadingKey] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
+  const [runningScenarioId, setRunningScenarioId] = useState<string | null>(null);
+  const [scenarioResults, setScenarioResults] = useState<Record<string, ScenarioRunResult>>({});
 
   // Test Data Control Center state
   const [status, setStatus] = useState<TestDataStatusPayload | null>(null);
@@ -186,6 +258,21 @@ export const DemoCenter: React.FC = () => {
       await resetDemoSession();
     } finally {
       setResetting(false);
+    }
+  };
+
+  const handleRunScenario = async (scenarioId: string) => {
+    setRunningScenarioId(scenarioId);
+    try {
+      const res = await apiFetch<ScenarioRunResult>(`/api/experience/scenario/${scenarioId}`, {
+        method: 'POST',
+      });
+      setScenarioResults((prev) => ({ ...prev, [scenarioId]: res }));
+      pushToast(`[SIMULATED] Scenario ${scenarioId} completed`, 'success');
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : t.common.error, 'error');
+    } finally {
+      setRunningScenarioId(null);
     }
   };
 
@@ -265,7 +352,16 @@ export const DemoCenter: React.FC = () => {
               }`}
             >
               <Users className="w-3.5 h-3.5" />
-              Role Experience
+              16 Roles
+            </button>
+            <button
+              onClick={() => setActiveTab('scenarios')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded cursor-pointer ${
+                activeTab === 'scenarios' ? 'bg-[#FFFFFF] dark:bg-[#202A27] text-[#164B43] dark:text-[#EDEAE2]' : 'text-[#53615D]'
+              }`}
+            >
+              <Compass className="w-3.5 h-3.5" />
+              Scenarios A–H
             </button>
             <button
               onClick={() => setActiveTab('testdata')}
@@ -290,7 +386,36 @@ export const DemoCenter: React.FC = () => {
         </div>
       </div>
 
-      {/* Role Experience Center */}
+      {/* Active Role / Organization / Environment Bar */}
+      <div className="px-4 py-3 rounded-xl bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          <span>
+            <span className="text-[#6F7D79] mr-1.5">Environment:</span>
+            <span className="font-mono font-semibold text-[#164B43] dark:text-[#8EAEA0]">
+              {(publicData?.appMode ?? 'build').toUpperCase()} (/experience)
+            </span>
+          </span>
+          <span>
+            <span className="text-[#6F7D79] mr-1.5">Active Role:</span>
+            <span className="font-semibold text-[#222D2A] dark:text-[#EDEAE2]">
+              {user ? `${user.fullName} (${user.onboardingPersona})` : 'Guest (Pick any role below)'}
+            </span>
+          </span>
+          {user && (
+            <span>
+              <span className="text-[#6F7D79] mr-1.5">Org / Roles:</span>
+              <span className="font-mono text-[#53615D] dark:text-[#B5C1BC]">
+                {roles.length > 0 ? roles.join(', ') : 'R02'}
+              </span>
+            </span>
+          )}
+        </div>
+        <span className="font-mono text-[11px] text-[#9B6418] dark:text-[#E3BA78]">
+          SERVER-ISSUED DEMO SESSION · ISOLATED
+        </span>
+      </div>
+
+      {/* Role Experience Center (16 Roles) */}
       {activeTab === 'roles' && (
         <div className="space-y-6">
           {PERSONA_GROUPS.map((grp) => (
@@ -300,16 +425,32 @@ export const DemoCenter: React.FC = () => {
               </h2>
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {grp.keys.map((key) => {
-                  const info = t.demo.personas[key];
-                  if (!info) return null;
+                  const baseInfo = t.demo.personas[key];
+                  const fallback = EXTRA_PERSONA_META[key];
+                  const label = fallback?.label || baseInfo?.label || key;
+                  const desc = baseInfo?.desc || fallback?.desc || '';
+                  if (!label) return null;
+                  const isActive = user?.onboardingPersona === key || (key === 'consumer' && user?.onboardingPersona === 'customer');
                   return (
                     <div
                       key={key}
-                      className="p-5 bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl flex flex-col justify-between gap-4"
+                      className={`p-5 bg-[#FFFFFF] dark:bg-[#18201E] rounded-xl flex flex-col justify-between gap-4 border ${
+                        isActive ? 'border-[#164B43] dark:border-[#8EAEA0]' : 'border-[#222D2A]/10 dark:border-[#EDEAE2]/10'
+                      }`}
                     >
                       <div>
-                        <h3 className="text-sm font-semibold text-[#222D2A] dark:text-[#EDEAE2]">{info.label}</h3>
-                        <p className="text-xs text-[#53615D] dark:text-[#B5C1BC] mt-1.5 leading-relaxed">{info.desc}</p>
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-sm font-semibold text-[#222D2A] dark:text-[#EDEAE2]">{label}</h3>
+                          {isActive && (
+                            <span className="font-mono text-[10px] font-semibold text-[#164B43] dark:text-[#8EAEA0]">
+                              ACTIVE
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-[#53615D] dark:text-[#B5C1BC] mt-1.5 leading-relaxed">{desc}</p>
+                        {fallback?.org && (
+                          <div className="text-[11px] font-mono text-[#6F7D79] mt-2">{fallback.org}</div>
+                        )}
                       </div>
                       <button
                         onClick={() => void handleEnter(key)}
@@ -325,6 +466,64 @@ export const DemoCenter: React.FC = () => {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Guided Business Scenarios A–H */}
+      {activeTab === 'scenarios' && (
+        <div className="grid md:grid-cols-2 gap-4">
+          {GUIDED_SCENARIO_LIST.map((sc) => {
+            const res = scenarioResults[sc.id];
+            return (
+              <div
+                key={sc.id}
+                className="p-5 bg-[#FFFFFF] dark:bg-[#18201E] border border-[#222D2A]/10 dark:border-[#EDEAE2]/10 rounded-xl space-y-3"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-mono text-[11px] font-semibold text-[#164B43] dark:text-[#8EAEA0]">
+                      SCENARIO {sc.id} · {sc.role}
+                    </div>
+                    <h3 className="text-sm font-semibold text-[#222D2A] dark:text-[#EDEAE2] mt-0.5">{sc.title}</h3>
+                  </div>
+                  <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#F8F5ED] dark:bg-[#202A27] text-[#9B6418] dark:text-[#E3BA78]">
+                    SIMULATED
+                  </span>
+                </div>
+                <p className="text-xs text-[#53615D] dark:text-[#B5C1BC] leading-relaxed">{sc.desc}</p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={() => void handleRunScenario(sc.id)}
+                    disabled={runningScenarioId === sc.id}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#164B43] text-[#F8F5ED] dark:bg-[#8EAEA0] dark:text-[#111715] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    <Play className="w-3 h-3" />
+                    {runningScenarioId === sc.id ? 'Running…' : 'Simulate Steps'}
+                  </button>
+                  <button
+                    onClick={() => void handleEnter(sc.role)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#222D2A]/15 dark:border-[#EDEAE2]/15 text-xs font-medium cursor-pointer"
+                  >
+                    Enter Role
+                    <ArrowRight className="w-3 h-3" />
+                  </button>
+                </div>
+                {res && (
+                  <div className="p-3 rounded-lg bg-[#F8F5ED] dark:bg-[#202A27] space-y-1.5 text-[11px]">
+                    {res.steps.map((st) => (
+                      <div key={st.step} className="flex items-center justify-between gap-2">
+                        <span className="text-[#222D2A] dark:text-[#EDEAE2]">{st.step}. {st.label}</span>
+                        <span className="font-mono text-[#1D634E] dark:text-[#79C4A8] shrink-0">OK</span>
+                      </div>
+                    ))}
+                    <div className="pt-1 border-t border-[#222D2A]/10 font-mono text-[#6F7D79]">
+                      Live refund policy sample (12h before 1,000,000₫): {formatVnd(res.activeRefundSample.refundVnd, locale)} ({res.activeRefundSample.refundPercent}%)
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
 

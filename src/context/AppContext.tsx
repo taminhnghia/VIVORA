@@ -173,15 +173,24 @@ function readInitialDensity(): 'compact' | 'comfortable' {
   return saved === 'comfortable' ? 'comfortable' : 'compact';
 }
 
-function readInitialDeepLink(): { view?: ConsumerView; verify?: string } {
+function readInitialDeepLink(): { workspace?: WorkspaceType; view?: ConsumerView; verify?: string } {
   if (typeof window === 'undefined') return {};
+  const pathname = window.location.pathname.toLowerCase();
   const params = new URLSearchParams(window.location.search);
+  const wsParam = params.get('ws') as WorkspaceType | null;
   const verify = params.get('verify')?.trim() || undefined;
   const viewParam = params.get('view') as ConsumerView | null;
   const validViews: ConsumerView[] = ['home', 'explore', 'shop', 'myLife', 'bookings', 'membership', 'academy', 'careers', 'account'];
-  if (verify) return { view: 'academy', verify };
-  if (viewParam && validViews.includes(viewParam)) return { view: viewParam };
-  return {};
+  const validWorkspaces: WorkspaceType[] = ['consumer', 'business', 'training', 'admin', 'demo'];
+  const workspace: WorkspaceType | undefined =
+    pathname === '/experience' || pathname.startsWith('/experience/')
+      ? 'demo'
+      : wsParam && validWorkspaces.includes(wsParam)
+        ? wsParam
+        : undefined;
+  if (verify) return { workspace, view: 'academy', verify };
+  if (viewParam && validViews.includes(viewParam)) return { workspace, view: viewParam };
+  return { workspace };
 }
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -193,7 +202,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (typeof window === 'undefined') return 'TP. Hồ Chí Minh';
     return window.localStorage.getItem(LOCATION_STORAGE_KEY) || 'TP. Hồ Chí Minh';
   });
-  const [activeWorkspace, setActiveWorkspaceState] = useState<WorkspaceType>('consumer');
+  const [activeWorkspace, setActiveWorkspaceState] = useState<WorkspaceType>(initialDeepLink.workspace || 'consumer');
   const [consumerView, setConsumerViewState] = useState<ConsumerView>(initialDeepLink.view || 'home');
   const [verifyDeepLink, setVerifyDeepLink] = useState<string | null>(initialDeepLink.verify || null);
 
@@ -252,11 +261,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     const onPopState = () => {
+      const pathname = window.location.pathname.toLowerCase();
       const params = new URLSearchParams(window.location.search);
       const ws = params.get('ws') as WorkspaceType | null;
       const view = params.get('view') as ConsumerView | null;
       const verify = params.get('verify');
-      if (ws && ['consumer', 'business', 'training', 'admin', 'demo'].includes(ws)) {
+      if (pathname === '/experience' || pathname.startsWith('/experience/')) {
+        setActiveWorkspaceState('demo');
+      } else if (ws && ['consumer', 'business', 'training', 'admin', 'demo'].includes(ws)) {
         setActiveWorkspaceState(ws);
       } else {
         setActiveWorkspaceState('consumer');
